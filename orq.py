@@ -140,6 +140,9 @@ def save(config):
     """Validate everything, then write the config and update the agent files."""
     check(0 <= config["min_livre"] <= 1 and int(config["falhas"]) >= 1, "regras fora do limite")
     check_gemini(config["gemini"])
+    if config.get("analise_modelo"):
+        check(GEMINI.fullmatch(config["analise_modelo"]),
+              f"modelo Gemini inválido para análise: {config['analise_modelo']}")
     for step in config["fluxo"]:
         check(step["agente"] in NAMES and step["lado"] in SIDES, "fluxo inválido")
     for folder, project in config["projetos"].items():
@@ -298,6 +301,15 @@ def test():
         save(config)
         assert "model: sonnet" in Path(tmp, "explorer.md").read_text(encoding="utf-8")
         assert effective(tmp)["claude"]["explorer"] == "opus"
+        config["analise_modelo"] = "gemini-4-hydrogen-low"
+        save(config)
+        config["analise_modelo"] = "claude-opus-5-5-low"
+        try:
+            save(config)
+            raise AssertionError("aceitou Claude na análise")
+        except ValueError:
+            pass
+        config["analise_modelo"] = "gemini-4-hydrogen-low"
         config["gemini"] = {"explorer": "claude-opus-5-5-low"}
         try:
             save(config)

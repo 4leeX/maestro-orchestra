@@ -2,6 +2,7 @@
 import json, re, secrets, sys, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+import catalogo
 import orq
 
 PORT = 8765
@@ -46,6 +47,8 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(200, orq.measure_all(incluir_claude=True))
         elif self.path == "/cota?so=agy":
             self.reply(200, orq.measure_all(incluir_claude=False))
+        elif self.path == "/catalogo":
+            self.reply(200, catalogo.list_all())
         else:
             self.reply(404, {})
 
@@ -54,10 +57,34 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             data = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-            orq.save(data)
+            pasta = data.get("pasta") or None
+            if self.path == "/config":
+                orq.save(data)
+                return self.reply(200, {"ok": True})
+            elif self.path == "/catalogo/projeto":
+                return self.reply(200, catalogo.list_project(data["pasta"]))
+            elif self.path == "/catalogo/analisar":
+                return self.reply(200, catalogo.analyze_project(data["pasta"]))
+            elif self.path == "/catalogo/analise-config":
+                return self.reply(200, catalogo.set_analysis_model(data["modelo"]))
+            elif self.path == "/catalogo/salvar":
+                return self.reply(200, catalogo.save_skill(data["id"], data["conteudo"], folder=pasta))
+            elif self.path == "/catalogo/ativar":
+                return self.reply(200, catalogo.toggle_item(data["id"], data["ativo"], folder=pasta))
+            elif self.path == "/catalogo/lixeira":
+                return self.reply(200, catalogo.trash_item(data["id"], folder=pasta))
+            elif self.path == "/catalogo/restaurar":
+                return self.reply(200, catalogo.restore_item(data["id"], folder=pasta))
+            elif self.path == "/catalogo/excluir":
+                return self.reply(200, catalogo.delete_permanent(data["id"], folder=pasta))
+            elif self.path == "/catalogo/copiar":
+                return self.reply(200, catalogo.copy_skill(data["id"], data["destino"], folder=pasta))
+            elif self.path == "/catalogo/abrir":
+                return self.reply(200, catalogo.open_folder(data["id"], folder=pasta))
+            else:
+                return self.reply(404, {"erro": "rota não encontrada"})
         except (ValueError, KeyError, TypeError, AttributeError, OSError) as error:
             return self.reply(400, {"erro": str(error)})
-        self.reply(200, {"ok": True})
 
     def log_message(self, *args):
         pass

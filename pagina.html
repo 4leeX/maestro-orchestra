@@ -473,10 +473,147 @@ tr:last-child td { border-bottom: 0; }
 .rule-row:last-child { border-bottom: 0; padding-bottom: 0; }
 .rule-row:first-child { padding-top: 0; }
 
+/* Plugins e skills */
+section.view.cat-view.on { flex-direction: row; }
+.cat-main { flex: 1; min-width: 0; padding: 16px 18px; overflow: auto; display: flex; flex-direction: column; gap: 12px; }
+.cat-group-head { display: flex; align-items: center; gap: 7px; margin-bottom: 7px; }
+.cat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(235px, 1fr)); gap: 8px; }
+.cat-card {
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--card);
+  padding: 11px 12px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  transition: border-color .12s, box-shadow .12s;
+}
+.cat-card:hover { border-color: var(--line-strong); }
+.cat-card.sel { border-color: var(--gemini); box-shadow: 0 0 0 2px color-mix(in srgb, var(--gemini) 22%, transparent); }
+.cat-card.off { opacity: .62; }
+.cat-card-title { font-size: 12.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cat-card-desc { font-size: 11.5px; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.4; }
+.cat-tags { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.tag.muted { color: var(--muted); background: color-mix(in srgb, var(--line) 80%, transparent); }
+.tag.bad { color: var(--bad); background: color-mix(in srgb, var(--bad) 13%, transparent); }
+.cat-ins { width: 320px; flex-shrink: 0; border-left: 1px solid var(--line); background: var(--card); display: flex; flex-direction: column; }
+.info-box {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  padding: 9px 10px;
+  font-size: 11.5px;
+  color: var(--muted);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.info-box.heavy { border-color: color-mix(in srgb, var(--warn) 45%, transparent); background: color-mix(in srgb, var(--warn) 10%, transparent); color: var(--warn); }
+.info-row { display: flex; justify-content: space-between; gap: 8px; }
+.info-row b { font: 600 11.5px ui-monospace, Consolas, monospace; color: var(--text); }
+.info-row b.heavy { color: var(--warn); }
+.cat-empty { border: 1px dashed var(--line-strong); border-radius: 10px; padding: 28px 16px; text-align: center; color: var(--muted); font-size: 12px; }
+
+/* Modal de confirmação */
+.modal-bg {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: rgba(0, 0, 0, .58);
+  display: grid;
+  place-items: center;
+  padding: 16px;
+}
+.modal-bg[hidden] { display: none; }
+.modal {
+  width: min(400px, 100%);
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: var(--card-2);
+  box-shadow: var(--shadow);
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.modal h3 { margin: 0; font-size: 14px; font-weight: 650; }
+.modal p { margin: 0; font-size: 12.5px; color: var(--subtle); line-height: 1.5; }
+.modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+.btn.danger-solid { background: var(--bad); border-color: var(--bad); color: #fff; }
+.btn.danger-solid:hover { filter: brightness(1.08); }
+.btn.ai { background: var(--gemini); border-color: var(--gemini); color: #fff; }
+.btn.ai:hover { filter: brightness(1.08); }
+
+/* Sub-tabs Global / Projetos dentro de Plugins e skills */
+.subbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+.subtabs {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  gap: 2px;
+}
+.subtabs button {
+  padding: 5px 12px;
+  border-radius: 6px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.subtabs button.on { background: var(--claude); color: #fff; }
+.proj-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+.proj-pick {
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--card);
+  padding: 9px 11px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.proj-pick:hover { border-color: var(--line-strong); }
+.proj-pick.on { border-color: var(--claude); background: color-mix(in srgb, var(--claude) 8%, var(--card)); }
+.global-strip {
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--card);
+  padding: 9px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.global-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.ana-pre {
+  white-space: pre-wrap;
+  font-size: 12px;
+  line-height: 1.55;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin: 0;
+  max-height: 45vh;
+  overflow: auto;
+}
+
 /* Responsive */
 @media (max-width: 960px) {
-  section.view.flow-view.on { flex-direction: column; }
-  .inspector { width: 100%; border-left: 0; border-top: 1px solid var(--line); }
+  section.view.flow-view.on, section.view.cat-view.on { flex-direction: column; }
+  .inspector, .cat-ins { width: 100%; border-left: 0; border-top: 1px solid var(--line); }
 }
 @media (max-width: 720px) {
   .workspace { flex-direction: column; }
@@ -533,6 +670,7 @@ tr:last-child td { border-bottom: 0; }
         <button class="nav-btn on" data-tab="fluxo" type="button">◇ <span>Fluxo</span><span class="cnt" id="cnt-fluxo">0</span></button>
         <button class="nav-btn" data-tab="projetos" type="button">▣ <span>Projetos</span><span class="cnt" id="cnt-proj">0</span></button>
         <button class="nav-btn" data-tab="agentes" type="button">◈ <span>Agentes</span><span class="cnt">5</span></button>
+        <button class="nav-btn" data-tab="catalogo" type="button">⬡ <span>Plugins e skills</span><span class="cnt" id="cnt-cat">0</span></button>
         <button class="nav-btn" data-tab="cotas" type="button">◔ <span>Regras e cotas</span></button>
       </nav>
 
@@ -667,6 +805,61 @@ tr:last-child td { border-bottom: 0; }
         </div>
       </section>
 
+      <!-- TAB: PLUGINS E SKILLS -->
+      <section class="view cat-view" id="view-catalogo">
+        <div class="cat-main">
+          <div class="subbar">
+            <div class="subtabs">
+              <button id="cat-sub-global" class="on" type="button">Global</button>
+              <button id="cat-sub-proj" type="button">Projetos (0)</button>
+            </div>
+            <div id="cat-proj-actions" style="display:none;gap:6px;align-items:center">
+              <button class="btn ai sm" id="cat-analisar" type="button">✦ Analisar Plugins e Skills</button>
+              <button class="btn sm" id="cat-ana-cfg" type="button" title="Configurar modelo e esforço da análise">⚙</button>
+            </div>
+          </div>
+
+          <div id="cat-panel-global" style="display:flex;flex-direction:column;gap:12px">
+            <div class="add-bar">
+              <input id="cat-search" type="text" placeholder="Buscar skill ou plugin por nome ou descrição...">
+              <label class="inline" style="border:1px solid var(--line);background:var(--card);border-radius:6px;padding:0 10px;height:30px;white-space:nowrap">
+                <input id="cat-native" type="checkbox"> Mostrar nativas
+              </label>
+            </div>
+            <div class="pills" id="cat-filters"></div>
+            <div id="cat-list" style="display:flex;flex-direction:column;gap:14px"></div>
+          </div>
+
+          <div id="cat-panel-proj" style="display:none;flex-direction:column;gap:12px">
+            <div id="cat-proj-picker" class="proj-grid"></div>
+            <div id="cat-global-strip" class="global-strip" hidden>
+              <div class="row">
+                <span class="kicker">🔒 Globais usados por este projeto (somente leitura)</span>
+                <span class="hint mono" id="cat-override-note"></span>
+              </div>
+              <div class="global-chips" id="cat-global-chips"></div>
+              <div id="cat-bloqueios" class="hint" style="color:var(--bad)" hidden></div>
+            </div>
+            <div class="add-bar" id="cat-proj-search-bar" hidden>
+              <input id="cat-proj-search" type="text" placeholder="Buscar agente, skill ou plugin local...">
+            </div>
+            <div class="pills" id="cat-proj-filters" hidden></div>
+            <div id="cat-proj-list" style="display:flex;flex-direction:column;gap:14px"></div>
+          </div>
+        </div>
+
+        <aside class="cat-ins">
+          <div class="ins-head">
+            <div style="min-width:0">
+              <div class="kicker" id="cat-ins-kind">Skill</div>
+              <div class="ins-title" id="cat-ins-name" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">—</div>
+            </div>
+            <span class="tag muted" id="cat-ins-status">—</span>
+          </div>
+          <div class="ins-body" id="cat-ins-body"><p class="hint" style="margin:0">Selecione uma skill ou plugin na lista.</p></div>
+        </aside>
+      </section>
+
       <!-- TAB: REGRAS E COTAS -->
       <section class="view" id="view-cotas">
         <div class="page">
@@ -707,6 +900,50 @@ tr:last-child td { border-bottom: 0; }
   </div>
 </div>
 
+<!-- MODAL DE CONFIRMAÇÃO -->
+<div class="modal-bg" id="modal-bg" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <h3 id="modal-title">Confirmar ação</h3>
+    <p id="modal-msg"></p>
+    <div class="modal-actions">
+      <button class="btn" id="modal-cancel" type="button">Cancelar</button>
+      <button class="btn primary" id="modal-ok" type="button">Confirmar</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: CONFIGURAR MODELO DA ANÁLISE -->
+<div class="modal-bg" id="modal-ana-cfg" hidden>
+  <div class="modal" role="dialog" aria-modal="true">
+    <h3>Configurar análise</h3>
+    <p>Escolha qual modelo e esforço <b>Gemini</b> (via <span class="mono">agy</span>) será usado ao clicar em <b>Analisar Plugins e Skills</b>. Não gasta cota do Claude.</p>
+    <label class="field">Modelo e esforço
+      <select id="ana-model-sel" class="mono"></select>
+    </label>
+    <div class="modal-actions">
+      <button class="btn" id="ana-cfg-cancel" type="button">Cancelar</button>
+      <button class="btn primary" id="ana-cfg-save" type="button">Salvar</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: RELATÓRIO DA ANÁLISE -->
+<div class="modal-bg" id="modal-ana" hidden>
+  <div class="modal" role="dialog" aria-modal="true" style="width:min(540px,100%);max-height:88vh;overflow:auto">
+    <div class="row">
+      <div>
+        <h3 id="ana-title">Análise</h3>
+        <div class="hint mono" id="ana-meta"></div>
+      </div>
+      <button class="pop-close" id="ana-close" type="button">✕</button>
+    </div>
+    <div id="ana-body" style="display:flex;flex-direction:column;gap:10px"></div>
+    <div class="modal-actions">
+      <button class="btn" id="ana-fechar" type="button">Fechar</button>
+    </div>
+  </div>
+</div>
+
 <script>
 const $=id=>document.getElementById(id);
 const NOMES=['explorer','implementer','test-runner','reviewer','verifier'];
@@ -742,10 +979,12 @@ function clearDirty(){
 
 function go(tab){
   tabAtual=tab;
-  $('crumb').textContent=tab==='cotas'?'regras e cotas':tab;
+  const labels={cotas:'regras e cotas',catalogo:'plugins e skills'};
+  $('crumb').textContent=labels[tab]||tab;
   document.querySelectorAll('.nav-btn').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));
   document.querySelectorAll('section.view').forEach(s=>s.classList.toggle('on',s.id==='view-'+tab));
   if(tab==='agentes')renderAgentEditor();
+  if(tab==='catalogo')carregarCatalogo();
 }
 document.querySelectorAll('.nav-btn').forEach(b=>b.onclick=()=>go(b.dataset.tab));
 
@@ -797,7 +1036,20 @@ function projetos(){
       el('tr',{},...['Agente','Claude','Gemini'].map(t=>el('th',{textContent:t}))),
       ...NOMES.map(n=>el('tr',{},el('td',{textContent:n}),el('td',{},troca('claude',n,CLAUDE_MODELS)),el('td',{},n=='verifier'?'—':troca('gemini',n,modelos)))));
     const tira=el('button',{className:'btn sm danger',textContent:'Remover projeto'});
-    tira.onclick=()=>{delete cfg.projetos[pasta];markDirty();projetos()};
+    tira.onclick=async()=>{
+      const backup=cfg.projetos[pasta];
+      delete cfg.projetos[pasta];
+      try{
+        await api('/config',cfg);
+        if(catProjPasta===pasta)catProjPasta=null;
+        projetos();
+        atualizarContadorProjetosCat();
+        toastAviso('Projeto removido ✔');
+      }catch(e){
+        cfg.projetos[pasta]=backup;
+        toastAviso('Não removeu: '+e.message,true);
+      }
+    };
     return el('div',{className:'card'},
       el('div',{className:'row'},el('b',{className:'proj-path',textContent:pasta}),el('label',{className:'inline'},liga,'Orquestrador ligado')),
       el('p',{className:'hint',style:'margin:6px 0 2px',textContent:'Só muda o que você escolher; o resto segue o global.'}),
@@ -956,9 +1208,23 @@ $('esforco').onchange=()=>{cfg.agentes[sel].esforco=$('esforco').value;markDirty
 $('gemini').onchange=()=>{cfg.gemini[sel]=$('gemini').value;markDirty();renderFlow()};
 
 /* Add project & Rules */
-$('add').onclick=()=>{
+$('add').onclick=async()=>{
   const p=$('pasta').value.trim().replace(/^"|"$/g,'');
-  if(p){cfg.projetos[p]??={ligado:true};$('pasta').value='';markDirty();projetos()}
+  if(!p)return;
+  const existia=Object.prototype.hasOwnProperty.call(cfg.projetos,p);
+  const anterior=cfg.projetos[p];
+  cfg.projetos[p]??={ligado:true};
+  try{
+    await api('/config',cfg);
+    $('pasta').value='';
+    projetos();
+    atualizarContadorProjetosCat();
+    toastAviso('Projeto salvo ✔');
+  }catch(e){
+    if(existia)cfg.projetos[p]=anterior;
+    else delete cfg.projetos[p];
+    toastAviso('Não adicionou: '+e.message,true);
+  }
 };
 $('min').oninput=()=>{cfg.min_livre=$('min').value/100;markDirty();renderFooter()};
 $('falhas').oninput=()=>{cfg.falhas=+$('falhas').value;markDirty();renderFooter()};
@@ -1109,6 +1375,445 @@ async function medirTudo(){
 $('medir').onclick=medirTudo;
 $('pop-medir').onclick=medirTudo;
 
+/* Modal de confirmação */
+function confirmar(titulo,msg,rotuloOk='Confirmar',perigo=false){
+  return new Promise(resolve=>{
+    $('modal-title').textContent=titulo;
+    $('modal-msg').textContent=msg;
+    const ok=$('modal-ok'),cancel=$('modal-cancel'),bg=$('modal-bg');
+    ok.textContent=rotuloOk;
+    ok.className=perigo?'btn danger-solid':'btn primary';
+    bg.hidden=false;
+    const fechar=v=>{bg.hidden=true;ok.onclick=null;cancel.onclick=null;bg.onclick=null;resolve(v)};
+    ok.onclick=()=>fechar(true);
+    cancel.onclick=()=>fechar(false);
+    bg.onclick=e=>{if(e.target===bg)fechar(false)};
+  });
+}
+
+/* Plugins e skills */
+const CAT_FILTERS=[
+  ['all','Todas'],
+  ['claude','Claude'],
+  ['antigravity','Antigravity'],
+  ['codex','Codex'],
+  ['active','Ativas'],
+  ['inactive','Desativadas'],
+  ['trash','Lixeira']
+];
+const CAT_PROJ_FILTERS=[
+  ['all','Todos'],
+  ['agente','Agentes'],
+  ['skill','Skills'],
+  ['plugin','Plugins'],
+  ['trash','Lixeira']
+];
+let catData={itens:[],provedores:[]},catFilter='all',catSel=null,catLoaded=false;
+let catSub='global',catProjPasta=null,catProjData=null,catProjFilter='all';
+
+function setCatSub(s){
+  catSub=s;
+  $('cat-sub-global').classList.toggle('on',s==='global');
+  $('cat-sub-proj').classList.toggle('on',s==='proj');
+  $('cat-panel-global').style.display=s==='global'?'flex':'none';
+  $('cat-panel-proj').style.display=s==='proj'?'flex':'none';
+  $('cat-proj-actions').style.display=s==='proj'?'flex':'none';
+  atualizarContadorProjetosCat();
+  if(s==='proj'){
+    const pastas=Object.keys(cfg?.projetos||{});
+    if(!catProjPasta||!pastas.includes(catProjPasta))catProjPasta=pastas[0]||null;
+    renderProjPicker();
+    if(catProjPasta)carregarProjetoCat(catProjPasta);
+    else renderCatIns();
+  }else{
+    renderCatalogo();
+  }
+}
+$('cat-sub-global').onclick=()=>setCatSub('global');
+$('cat-sub-proj').onclick=()=>setCatSub('proj');
+
+function atualizarContadorProjetosCat(){
+  const n=Object.keys(cfg?.projetos||{}).length;
+  $('cat-sub-proj').textContent=`Projetos (${n})`;
+}
+
+function renderProjPicker(){
+  const pastas=Object.keys(cfg?.projetos||{});
+  atualizarContadorProjetosCat();
+  const box=$('cat-proj-picker');box.replaceChildren();
+  if(!pastas.length){
+    box.append(el('div',{className:'cat-empty',style:'grid-column:1/-1',textContent:'Nenhum projeto cadastrado ainda. Adicione uma pasta na aba Projetos e salve.'}));
+    $('cat-global-strip').hidden=true;
+    $('cat-proj-search-bar').hidden=true;
+    $('cat-proj-filters').hidden=true;
+    $('cat-proj-list').replaceChildren();
+    return;
+  }
+  pastas.forEach(pasta=>{
+    const nome=pasta.split(/[\\/]/).filter(Boolean).pop()||pasta;
+    const card=el('div',{className:`proj-pick${pasta===catProjPasta?' on':''}`},
+      el('b',{style:'font-size:12.5px',textContent:nome}),
+      el('span',{className:'hint mono',style:'overflow:hidden;text-overflow:ellipsis;white-space:nowrap',textContent:pasta}));
+    card.onclick=()=>{catProjPasta=pasta;catSel=null;renderProjPicker();carregarProjetoCat(pasta)};
+    box.append(card);
+  });
+}
+
+async function carregarProjetoCat(pasta){
+  $('cat-proj-list').replaceChildren(el('div',{className:'cat-empty',textContent:'Lendo projeto…'}));
+  try{
+    catProjData=await api('/catalogo/projeto',{pasta});
+    if(!catSel||!catProjData.locais.some(i=>i.id===catSel)){
+      const first=catProjData.locais.find(i=>!i.trash)||catProjData.locais[0];
+      catSel=first?first.id:null;
+    }
+    renderProjetoCat();
+  }catch(e){
+    catProjData=null;
+    $('cat-global-strip').hidden=true;
+    $('cat-proj-search-bar').hidden=true;
+    $('cat-proj-filters').hidden=true;
+    $('cat-proj-list').replaceChildren(el('div',{className:'cat-empty',textContent:'Erro ao ler projeto: '+e.message}));
+    renderCatIns();
+  }
+}
+
+function renderProjetoCat(){
+  if(!catProjData){renderProjPicker();return;}
+  $('cat-global-strip').hidden=false;
+  $('cat-proj-search-bar').hidden=false;
+  $('cat-proj-filters').hidden=false;
+  $('cat-override-note').textContent=catProjData.overrideNota||'';
+  $('cat-global-chips').replaceChildren(...(catProjData.globais||[]).map(g=>el('span',{className:'tag muted',textContent:g.label||g.name})));
+  const bloq=$('cat-bloqueios');
+  if(catProjData.bloqueios?.length){
+    bloq.hidden=false;
+    bloq.textContent='⚠ Regras em settings.local.json bloqueiam: '+catProjData.bloqueios.join(', ');
+  }else{
+    bloq.hidden=true;
+  }
+
+  const fb=$('cat-proj-filters');fb.replaceChildren();
+  const trashCnt=catProjData.locais.filter(x=>x.trash).length;
+  CAT_PROJ_FILTERS.forEach(([id,label])=>{
+    const b=el('button',{type:'button',className:`pill-tab${catProjFilter===id?' on':''}`,textContent:(id==='trash'&&trashCnt)?`${label} (${trashCnt})`:label});
+    b.onclick=()=>{catProjFilter=id;renderProjetoCat()};
+    fb.append(b);
+  });
+
+  const q=($('cat-proj-search').value||'').trim().toLowerCase();
+  const itens=catProjData.locais.filter(it=>{
+    const hit=!q||it.name.toLowerCase().includes(q)||(it.desc||'').toLowerCase().includes(q);
+    if(catProjFilter==='trash')return it.trash&&hit;
+    if(it.trash)return false;
+    if(catProjFilter!=='all'&&it.kind!==catProjFilter)return false;
+    return hit;
+  });
+
+  const list=$('cat-proj-list');list.replaceChildren();
+  if(!itens.length){
+    list.append(el('div',{className:'cat-empty',textContent:catProjFilter==='trash'?'A lixeira deste projeto está vazia.':'Nenhum agente, skill ou plugin local encontrado neste projeto.'}));
+    renderCatIns();
+    return;
+  }
+  const grid=el('div',{className:'cat-grid'});
+  for(const it of itens){
+    const card=el('div',{className:`cat-card${it.id===catSel?' sel':''}${!it.active&&!it.trash?' off':''}`});
+    card.onclick=()=>{catSel=it.id;renderProjetoCat()};
+    const tags=el('div',{className:'cat-tags'},el('span',{className:'tag muted',textContent:it.kind}));
+    if(it.trash)tags.append(el('span',{className:'tag bad',textContent:'lixeira'}));
+    else tags.append(el('span',{className:`tag ${it.active?'auto':'muted'}`,textContent:it.active?'ativo':'desativado'}));
+    if(it.heavy)tags.append(el('span',{className:'tag oposto',textContent:`⚠ pesada · ~${(it.tokens/1000).toFixed(1)}k tok`}));
+    else if(it.tokens)tags.append(el('span',{className:'hint mono',textContent:`~${it.tokens} tok`}));
+    card.append(
+      el('div',{className:'cat-card-title',textContent:it.name}),
+      el('div',{className:'cat-card-desc',textContent:it.desc||''}),
+      tags);
+    grid.append(card);
+  }
+  list.append(grid);
+  renderCatIns();
+}
+$('cat-proj-search').oninput=renderProjetoCat;
+
+/* Modal config da análise */
+$('cat-ana-cfg').onclick=()=>{
+  opcoes($('ana-model-sel'),modelos,cfg.analise_modelo||cfg.gemini?.explorer||modelos[0]);
+  $('modal-ana-cfg').hidden=false;
+};
+$('ana-cfg-cancel').onclick=()=>{$('modal-ana-cfg').hidden=true};
+$('ana-cfg-save').onclick=async()=>{
+  try{
+    const res=await api('/catalogo/analise-config',{modelo:$('ana-model-sel').value});
+    cfg.analise_modelo=res.modelo;
+    $('modal-ana-cfg').hidden=true;
+    toastAviso(`Modelo da análise: ${res.modelo} ✔`);
+  }catch(e){
+    toastAviso(e.message,true);
+  }
+};
+
+/* Botão Analisar Plugins e Skills */
+$('ana-close').onclick=()=>{$('modal-ana').hidden=true};
+$('ana-fechar').onclick=()=>{$('modal-ana').hidden=true};
+$('cat-analisar').onclick=async()=>{
+  if(!catProjPasta)return toastAviso('Selecione um projeto primeiro',true);
+  const btn=$('cat-analisar');btn.disabled=true;btn.textContent='Analisando…';
+  $('ana-title').textContent='Analisando projeto…';
+  $('ana-meta').textContent='aguarde — não altera nenhum arquivo';
+  $('ana-body').replaceChildren(el('p',{className:'hint',style:'margin:0',textContent:'Coletando itens globais/locais e consultando o Gemini…'}));
+  $('modal-ana').hidden=false;
+  try{
+    const res=await api('/catalogo/analisar',{pasta:catProjPasta});
+    $('ana-title').textContent=`Análise — ${res.projeto}`;
+    $('ana-meta').textContent=`modelo: ${res.modelo} · somente leitura`;
+    const kids=[];
+    if(res.conflitos?.length){
+      kids.push(el('div',{className:'info-box heavy',style:'border-color:color-mix(in srgb,var(--bad) 50%,transparent);color:var(--bad)'},
+        el('b',{textContent:'Conflitos de nome'}),
+        ...res.conflitos.map(c=>el('div',{textContent:'• '+c}))));
+    }else{
+      kids.push(el('div',{className:'info-box',textContent:'✔ Nenhum conflito de nome exato entre local e global.'}));
+    }
+    if(res.pesadas?.length){
+      kids.push(el('div',{className:'info-box heavy'},
+        el('b',{textContent:'Itens pesados (atenção ao contexto)'}),
+        ...res.pesadas.map(p=>el('div',{textContent:'• '+p}))));
+    }
+    if(res.bloqueios?.length){
+      kids.push(el('div',{className:'info-box heavy',style:'border-color:color-mix(in srgb,var(--bad) 50%,transparent);color:var(--bad)'},
+        el('b',{textContent:'Bloqueios em settings.local.json'}),
+        ...res.bloqueios.map(b=>el('div',{textContent:'• '+b}))));
+    }
+    if(res.ia){
+      kids.push(el('div',{style:'display:flex;flex-direction:column;gap:4px'},
+        el('span',{className:'kicker',textContent:'Sobreposições e sugestões (Gemini)'}),
+        el('pre',{className:'ana-pre',textContent:res.ia})));
+    }else if(res.erroIa){
+      kids.push(el('div',{className:'info-box',textContent:'⚠ Análise IA indisponível agora: '+res.erroIa}));
+    }
+    $('ana-body').replaceChildren(...kids);
+  }catch(e){
+    $('ana-title').textContent='Erro na análise';
+    $('ana-body').replaceChildren(el('p',{className:'hint',style:'color:var(--bad)',textContent:e.message}));
+  }finally{
+    btn.disabled=false;btn.textContent='✦ Analisar Plugins e Skills';
+  }
+};
+
+function toastAviso(msg,erro=false){
+  const a=$('aviso');
+  a.className=erro?'err':'ok';
+  a.textContent=msg;
+  if(!erro)setTimeout(()=>{if(a.textContent===msg)a.textContent=''},2800);
+}
+
+async function carregarCatalogo(forcar=true){
+  atualizarContadorProjetosCat();
+  if(catSub==='proj'){
+    renderProjPicker();
+    if(catProjPasta)await carregarProjetoCat(catProjPasta);
+    return;
+  }
+  if(catLoaded&&!forcar){renderCatalogo();return;}
+  try{
+    catData=await api('/catalogo');
+    catLoaded=true;
+    const userCount=catData.itens.filter(i=>!i.native&&!i.trash).length;
+    $('cnt-cat').textContent=userCount;
+    if(!catSel||!catData.itens.some(i=>i.id===catSel)){
+      const first=catData.itens.find(i=>!i.native&&!i.trash)||catData.itens[0];
+      catSel=first?first.id:null;
+    }
+    renderCatalogo();
+  }catch(e){
+    $('cat-list').replaceChildren(el('div',{className:'cat-empty',textContent:'Erro ao carregar: '+e.message}));
+  }
+}
+
+function catVisiveis(){
+  const q=($('cat-search').value||'').trim().toLowerCase();
+  const showNat=$('cat-native').checked;
+  return catData.itens.filter(it=>{
+    const hit=!q||it.name.toLowerCase().includes(q)||(it.desc||'').toLowerCase().includes(q);
+    if(catFilter==='trash')return it.trash&&hit;
+    if(it.trash)return false;
+    if(it.native&&!showNat)return false;
+    if(catFilter==='claude'||catFilter==='antigravity'||catFilter==='codex'){if(it.provider!==catFilter)return false;}
+    if(catFilter==='active'&&!it.active)return false;
+    if(catFilter==='inactive'&&it.active)return false;
+    return hit;
+  });
+}
+
+function renderCatalogo(){
+  const fb=$('cat-filters');fb.replaceChildren();
+  const trashCnt=catData.itens.filter(x=>x.trash).length;
+  CAT_FILTERS.forEach(([id,label])=>{
+    const b=el('button',{type:'button',className:`pill-tab${catFilter===id?' on':''}`,textContent:(id==='trash'&&trashCnt)?`${label} (${trashCnt})`:label});
+    b.onclick=()=>{catFilter=id;renderCatalogo()};
+    fb.append(b);
+  });
+
+  const list=$('cat-list');list.replaceChildren();
+  const itens=catVisiveis();
+  if(!itens.length){
+    list.append(el('div',{className:'cat-empty',textContent:catFilter==='trash'?'A lixeira está vazia.':'Nenhuma skill ou plugin encontrado com esse filtro.'}));
+    renderCatIns();
+    return;
+  }
+
+  for(const prov of catData.provedores){
+    const grupo=itens.filter(x=>x.provider===prov.id);
+    if(!grupo.length)continue;
+    const grid=el('div',{className:'cat-grid'});
+    for(const it of grupo){
+      const card=el('div',{className:`cat-card${it.id===catSel?' sel':''}${!it.active&&!it.trash?' off':''}`});
+      card.onclick=()=>{catSel=it.id;renderCatalogo()};
+      const tags=el('div',{className:'cat-tags'},
+        el('span',{className:'tag muted',textContent:it.kind}));
+      if(it.native)tags.append(el('span',{className:'tag muted',textContent:'🔒 nativa'}));
+      else if(it.trash)tags.append(el('span',{className:'tag bad',textContent:'lixeira'}));
+      else tags.append(el('span',{className:`tag ${it.active?'auto':'muted'}`,textContent:it.active?'ativa':'desativada'}));
+      if(it.version)tags.append(el('span',{className:'tag muted',textContent:`v${it.version}`}));
+      if(it.heavy)tags.append(el('span',{className:'tag oposto',textContent:`⚠ pesada · ~${(it.tokens/1000).toFixed(1)}k tok`}));
+      else if(it.tokens)tags.append(el('span',{className:'hint mono',textContent:`~${it.tokens} tok`}));
+      card.append(
+        el('div',{className:'cat-card-title',textContent:it.name}),
+        el('div',{className:'cat-card-desc',textContent:it.desc||''}),
+        tags);
+      grid.append(card);
+    }
+    list.append(el('div',{},
+      el('div',{className:'cat-group-head'},
+        el('span',{className:'kicker',textContent:prov.nome}),
+        el('span',{className:'badge',textContent:String(grupo.length)})),
+      grid));
+  }
+  renderCatIns();
+}
+
+function renderCatIns(){
+  const isProj=catSub==='proj';
+  const pasta=isProj?catProjPasta:undefined;
+  const pool=isProj?(catProjData?.locais||[]):catData.itens;
+  const provList=isProj?(catProjData?.provedores||catData.provedores):catData.provedores;
+  const it=pool.find(x=>x.id===catSel);
+  const body=$('cat-ins-body');
+  if(!it){
+    $('cat-ins-kind').textContent='Item';
+    $('cat-ins-name').textContent='—';
+    $('cat-ins-status').className='tag muted';
+    $('cat-ins-status').textContent='—';
+    body.replaceChildren(el('p',{className:'hint',style:'margin:0',textContent:isProj?'Selecione um item local.':'Selecione uma skill ou plugin na lista.'}));
+    return;
+  }
+  const prov=provList.find(p=>p.id===it.provider);
+  $('cat-ins-kind').textContent=`${isProj?(catProjData?.nome||'Projeto'):(prov?prov.nome:it.provider)} · ${it.kind}`;
+  $('cat-ins-name').textContent=it.name;
+  const st=$('cat-ins-status');
+  if(it.native){st.className='tag muted';st.textContent='🔒 nativa'}
+  else if(it.trash){st.className='tag bad';st.textContent='lixeira'}
+  else if(it.active){st.className='tag auto';st.textContent='ativa'}
+  else{st.className='tag muted';st.textContent='desativada'}
+
+  const kids=[];
+  kids.push(el('p',{className:'ins-desc',textContent:it.desc||''}));
+
+  const meta=[];
+  if(it.version)meta.push(el('div',{className:'info-row'},el('span',{textContent:it.kind==='agente'?'Modelo':'Versão'}),el('b',{textContent:it.kind==='agente'?it.version:`v${it.version}`})));
+  if(it.installed)meta.push(el('div',{className:'info-row'},el('span',{textContent:'Instalado'}),el('b',{textContent:it.installed})));
+  if(it.sizeKb!=null)meta.push(el('div',{className:'info-row'},el('span',{textContent:'Tamanho'}),el('b',{className:it.heavy?'heavy':'',textContent:`${it.sizeKb} KB (~${it.tokens} tok)`})));
+  if(meta.length)kids.push(el('div',{className:'info-box'},...meta));
+
+  if(it.native){
+    kids.push(el('div',{className:'info-box',textContent:'🔒 Recurso nativo desta IA. Apenas visualização — não pode ser editado, desativado ou excluído.'}));
+  }
+  if(it.heavy&&!it.trash){
+    kids.push(el('div',{className:'info-box heavy',textContent:`⚠ Item pesado: pode consumir mais contexto (~${(it.tokens/1000).toFixed(1)} mil tokens) quando carregado.`}));
+  }
+
+  let editorEl=null;
+  if(it.kind==='skill'||it.kind==='agente'){
+    editorEl=el('textarea',{rows:9,value:it.content||'',readOnly:it.native||it.trash});
+    kids.push(el('div',{style:'display:flex;flex-direction:column;gap:5px'},
+      el('div',{className:'row'},
+        el('span',{className:'kicker',textContent:it.kind==='agente'?`${it.name}.md`:'SKILL.md'}),
+        it.native||it.trash?el('span',{className:'hint',textContent:'somente leitura'}):''),
+      editorEl));
+  }
+
+  const refresh=()=>isProj?carregarProjetoCat(pasta):carregarCatalogo(true);
+  const actions=el('div',{className:'ins-actions'});
+  if(!it.native&&!it.trash&&(it.kind==='skill'||it.kind==='agente')&&editorEl){
+    const saveBtn=el('button',{className:'btn primary',type:'button',textContent:it.kind==='agente'?'Salvar agente':'Salvar SKILL.md'});
+    saveBtn.onclick=async()=>{
+      try{await api('/catalogo/salvar',{id:it.id,conteudo:editorEl.value,pasta});toastAviso('Salvo ✔');await refresh()}
+      catch(e){toastAviso(e.message,true)}
+    };
+    actions.append(saveBtn);
+  }
+  if(it.trash){
+    const restBtn=el('button',{className:'btn',type:'button',textContent:'↺ Restaurar'});
+    restBtn.onclick=async()=>{
+      if(!await confirmar('Restaurar item',`Deseja restaurar "${it.name}" da lixeira para a pasta ativa?`,'Restaurar'))return;
+      try{await api('/catalogo/restaurar',{id:it.id,pasta});toastAviso(`${it.name} restaurado ✔`);await refresh()}
+      catch(e){toastAviso(e.message,true)}
+    };
+    const delBtn=el('button',{className:'btn danger',type:'button',textContent:'Excluir definitivamente'});
+    delBtn.onclick=async()=>{
+      if(!await confirmar('Excluir definitivamente',`Tem certeza? "${it.name}" será apagado do disco para sempre e não poderá ser recuperado.`,'Excluir para sempre',true))return;
+      try{await api('/catalogo/excluir',{id:it.id,pasta});toastAviso(`${it.name} excluído`);catSel=null;await refresh()}
+      catch(e){toastAviso(e.message,true)}
+    };
+    actions.append(restBtn,delBtn);
+  }else if(!it.native){
+    const alvoAtivo=!it.active;
+    const acaoNome=alvoAtivo?'Ativar':'Desativar';
+    const togBtn=el('button',{className:'btn',type:'button',textContent:isProj?`${acaoNome} neste projeto`:acaoNome});
+    togBtn.onclick=async()=>{
+      const msg=it.kind==='plugin'
+        ?`${acaoNome} o plugin "${it.name}"${isProj?' apenas neste projeto':''}? Isso atualiza o settings${isProj?'.local':''}.json (com backup .bak).`
+        :`${acaoNome} ${it.kind} "${it.name}"? O arquivo/pasta será movido para ${alvoAtivo?'a pasta ativa':'.disabled'}.`;
+      if(!await confirmar(`${acaoNome} ${it.kind}`,msg,acaoNome))return;
+      try{await api('/catalogo/ativar',{id:it.id,ativo:alvoAtivo,pasta});toastAviso(`${it.name}: ${alvoAtivo?'ativado':'desativado'} ✔`);await refresh()}
+      catch(e){toastAviso(e.message,true)}
+    };
+    actions.append(togBtn);
+    if(it.kind==='skill'){
+      const dests=provList.filter(p=>p.id!==it.provider);
+      const selDest=el('select',{style:'flex:1'});
+      opcoes(selDest,dests.map(d=>[d.id,`Copiar para ${d.nome}`]),dests[0]?.id);
+      const cpBtn=el('button',{className:'btn',type:'button',textContent:'Copiar'});
+      cpBtn.onclick=async()=>{
+        try{await api('/catalogo/copiar',{id:it.id,destino:selDest.value,pasta});toastAviso(`Copiado "${it.name}" ✔`);await refresh()}
+        catch(e){toastAviso(e.message,true)}
+      };
+      actions.append(el('div',{style:'display:flex;gap:6px'},selDest,cpBtn));
+    }
+    if(it.kind!=='plugin'){
+      const trBtn=el('button',{className:'btn danger',type:'button',textContent:'Mover para lixeira'});
+      trBtn.onclick=async()=>{
+        if(!await confirmar('Mover para lixeira',`Mover "${it.name}" para a lixeira (.trash)? Você poderá restaurar depois.`,'Mover para lixeira',true))return;
+        try{await api('/catalogo/lixeira',{id:it.id,pasta});toastAviso(`${it.name} movido para a lixeira`);await refresh()}
+        catch(e){toastAviso(e.message,true)}
+      };
+      actions.append(trBtn);
+    }
+  }
+  const openBtn=el('button',{className:'btn',type:'button',textContent:'Abrir pasta no Explorer'});
+  openBtn.onclick=async()=>{
+    try{await api('/catalogo/abrir',{id:it.id,pasta})}
+    catch(e){toastAviso(e.message,true)}
+  };
+  actions.append(openBtn);
+  kids.push(actions);
+  body.replaceChildren(...kids);
+}
+
+$('cat-search').oninput=renderCatalogo;
+$('cat-native').onchange=renderCatalogo;
+
 /* Init */
 (async()=>{
   ({config:cfg,modelos}=await api('/config'));
@@ -1123,6 +1828,7 @@ $('pop-medir').onclick=medirTudo;
   projetos();
   renderFlow();
   renderAgentEditor();
+  carregarCatalogo(true);
   carregarCotaLocal();
   atualizarAgyAuto();
 })();
