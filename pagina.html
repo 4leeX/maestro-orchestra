@@ -1,0 +1,666 @@
+<!doctype html>
+<html lang="pt-br">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Orquestrador</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #f6f7f9;
+  --card: #ffffff;
+  --card-2: #f0f2f5;
+  --text: #181a1f;
+  --muted: #646b78;
+  --line: #e2e5ea;
+  --claude: #d97757;
+  --gemini: #4285f4;
+  --ok: #16a34a;
+  --warn: #d97706;
+  --bad: #dc2626;
+  --track: #e5e7eb;
+  --shadow: 0 2px 10px rgba(0, 0, 0, .06);
+  --radius: 14px;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #111318;
+    --card: #1a1d24;
+    --card-2: #232732;
+    --text: #eef0f4;
+    --muted: #98a0ae;
+    --line: #2d323e;
+    --ok: #22c55e;
+    --warn: #facc15;
+    --bad: #f87171;
+    --track: #2a2f3a;
+    --shadow: 0 4px 16px rgba(0, 0, 0, .28);
+  }
+}
+
+* { box-sizing: border-box; }
+body {
+  font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  margin: 0;
+  padding: 24px 16px 48px;
+}
+.wrap { max-width: 880px; margin: 0 auto; }
+
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+header h1 {
+  font-size: 22px;
+  margin: 0;
+  letter-spacing: -.02em;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+header h1::before {
+  content: "";
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--claude), var(--gemini));
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--claude) 18%, transparent);
+}
+.actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+#aviso { font-size: 13px; font-weight: 500; color: var(--muted); }
+#aviso.ok { color: var(--ok); }
+#aviso.err { color: var(--bad); }
+.mini-cota {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.mini-pill {
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 4px 9px;
+  border-radius: 99px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--text);
+  cursor: pointer;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.mini-pill.claude { border-color: color-mix(in srgb, var(--claude) 55%, transparent); color: var(--claude); }
+.mini-pill.gemini { border-color: color-mix(in srgb, var(--gemini) 55%, transparent); color: var(--gemini); }
+
+nav {
+  display: flex;
+  gap: 6px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 5px;
+  margin-bottom: 18px;
+  box-shadow: var(--shadow);
+  overflow-x: auto;
+}
+nav button {
+  flex: 1;
+  white-space: nowrap;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--muted);
+  padding: 9px 14px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  cursor: pointer;
+  transition: background .15s, color .15s;
+}
+nav button:hover { background: var(--card-2); color: var(--text); }
+nav button.on { background: var(--claude); color: #fff; font-weight: 600; }
+
+section { display: none; }
+section.on { display: block; animation: fade .18s ease; }
+@keyframes fade { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 16px 18px;
+  margin: 12px 0;
+  box-shadow: var(--shadow);
+}
+.row {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+}
+.row-left { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+
+input[type=text], input[type=number], input:not([type]), select, textarea {
+  font: inherit;
+  font-size: 14px;
+  color: var(--text);
+  background: var(--card-2);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 8px 11px;
+  outline: none;
+  transition: border-color .15s;
+}
+input:focus, select:focus, textarea:focus { border-color: var(--claude); }
+input[type=checkbox] { accent-color: var(--claude); width: 16px; height: 16px; cursor: pointer; }
+textarea { width: 100%; font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: 13px; line-height: 1.5; resize: vertical; }
+
+button.b {
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text);
+  background: var(--card-2);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 8px 14px;
+  cursor: pointer;
+  transition: background .15s, border-color .15s, opacity .15s;
+}
+button.b:hover { border-color: var(--muted); }
+button.b:disabled { opacity: .55; cursor: wait; }
+button.b.primary { background: var(--claude); border-color: var(--claude); color: #fff; font-weight: 600; }
+button.b.primary:hover { filter: brightness(1.06); }
+button.b.danger { color: var(--bad); }
+button.b.danger:hover { border-color: var(--bad); background: color-mix(in srgb, var(--bad) 10%, transparent); }
+
+.hint { color: var(--muted); font-size: 13px; }
+label.inline { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+
+/* Projects table */
+.add-bar { display: flex; gap: 10px; }
+.add-bar input { flex: 1; min-width: 220px; }
+table { border-collapse: collapse; width: 100%; margin-top: 8px; }
+th { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 600; text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); }
+td { padding: 8px 6px; border-bottom: 1px solid var(--line); font-size: 14px; }
+tr:last-child td { border-bottom: 0; }
+.proj-path { font-family: ui-monospace, Consolas, monospace; font-size: 13px; word-break: break-all; }
+
+/* Agent fields */
+.grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin-top: 12px; }
+.card-claude { border-left: 4px solid var(--claude); }
+.card-gemini { border-left: 4px solid var(--gemini); }
+.field-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+.field-row label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); flex: 1; min-width: 120px; }
+
+/* Flow */
+.flow-wrap { display: grid; grid-template-columns: 2fr 1fr; gap: 16px; align-items: start; margin-top: 12px; }
+@media (max-width: 700px) { .flow-wrap { grid-template-columns: 1fr; } }
+.legend { display: flex; gap: 12px; font-size: 13px; color: var(--muted); flex-wrap: wrap; align-items: center; }
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+.fim {
+  width: max-content;
+  margin: 0 auto;
+  padding: 8px 24px;
+  border-radius: 99px;
+  font-weight: 600;
+  font-size: 14px;
+  background: var(--card-2);
+  border: 1px solid var(--line);
+}
+.chefe { background: var(--claude); border-color: var(--claude); color: #fff; }
+.seta { width: 2px; height: 20px; background: var(--line); margin: 0 auto 8px; position: relative; }
+.seta::after { content: ""; position: absolute; left: -5px; bottom: -6px; border: 6px solid transparent; border-top-color: var(--line); border-bottom: 0; }
+.passo {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  width: 100%;
+  max-width: 400px;
+  margin: 0 auto;
+  padding: 11px 13px;
+  border-radius: 12px;
+  cursor: grab;
+  border: 2px solid transparent;
+  background: linear-gradient(var(--card), var(--card)) padding-box, var(--cor) border-box;
+  box-shadow: var(--shadow);
+  transition: transform .12s, box-shadow .12s;
+}
+.passo:hover { transform: translateY(-1px); }
+.passo:active { cursor: grabbing; }
+.passo i { font-style: normal; font-size: 22px; }
+.passo .info { flex: 1; min-width: 0; }
+.passo select { padding: 5px 8px; font-size: 13px; max-width: 155px; }
+[data-lado=auto] { --cor: linear-gradient(90deg, var(--claude), var(--gemini)); }
+[data-lado=claude] { --cor: linear-gradient(var(--claude), var(--claude)); }
+[data-lado=gemini] { --cor: linear-gradient(var(--gemini), var(--gemini)); }
+[data-lado=oposto] { --cor: linear-gradient(90deg, var(--gemini), var(--claude)); }
+#fluxo { min-height: 40px; }
+#fluxo .passo + .passo { margin-top: 30px; position: relative; }
+#fluxo .passo + .passo::before, #fluxo .passo + .passo::after { content: ""; position: absolute; left: 50%; }
+#fluxo .passo + .passo::before { top: -30px; height: 20px; width: 2px; margin-left: -1px; background: var(--line); }
+#fluxo .passo + .passo::after { top: -11px; margin-left: -6px; border: 6px solid transparent; border-top-color: var(--line); border-bottom: 0; }
+#fora { min-height: 84px; border: 2px dashed var(--line); border-radius: 12px; padding: 10px; background: var(--card-2); margin-top: 8px; }
+#fora .passo { margin-bottom: 8px; }
+#fora .passo:last-child { margin-bottom: 0; }
+.drop-over { border-color: var(--claude) !important; background: color-mix(in srgb, var(--claude) 7%, var(--card-2)) !important; }
+
+/* Quotas (compacto) */
+.q-group {
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  padding: 10px 12px;
+  margin-top: 10px;
+  background: var(--card);
+}
+.q-group-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+.quota-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(225px, 1fr)); gap: 10px; }
+.q-card {
+  background: var(--card-2);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 12.5px;
+}
+.q-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.q-head b { font-size: 13px; display: flex; align-items: center; gap: 6px; }
+.q-win { margin-top: 8px; }
+.q-win:first-of-type { margin-top: 0; }
+.q-label { display: flex; justify-content: space-between; align-items: baseline; font-size: 12px; margin-bottom: 3px; gap: 8px; }
+.q-pct { font-weight: 700; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.q-pct.ok { color: var(--ok); }
+.q-pct.warn { color: var(--warn); }
+.q-pct.bad { color: var(--bad); }
+.q-reset { font-size: 11px; color: var(--muted); margin-top: 3px; }
+.bar {
+  height: 7px;
+  background: var(--track);
+  border-radius: 99px;
+  overflow: hidden;
+}
+.bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+  transition: width .35s ease;
+}
+.bar > span.ok { background: var(--ok); }
+.bar > span.warn { background: var(--warn); }
+.bar > span.bad { background: var(--bad); }
+.q-legend { display: flex; gap: 12px; margin-top: 10px; font-size: 11px; color: var(--muted); flex-wrap: wrap; }
+.q-legend span::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
+.q-legend .ok::before { background: var(--ok); }
+.q-legend .warn::before { background: var(--warn); }
+.q-legend .bad::before { background: var(--bad); }
+.rule-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.rule-row:last-child { border-bottom: 0; padding-bottom: 0; }
+.rule-row:first-child { padding-top: 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Orquestrador</h1>
+    <div class="actions">
+      <div id="resumo-cota" class="mini-cota"></div>
+      <span id="aviso"></span>
+      <button class="b primary" id="salvar">Salvar</button>
+    </div>
+  </header>
+
+  <nav>
+    <button class="on">Projetos</button>
+    <button>Agentes</button>
+    <button>Fluxo</button>
+    <button>Regras e cotas</button>
+  </nav>
+
+  <section class="on">
+    <div class="card">
+      <div class="add-bar">
+        <input id="pasta" type="text" placeholder="Caminho completo da pasta do projeto">
+        <button class="b primary" id="add">Adicionar pasta</button>
+      </div>
+      <p class="hint" style="margin:8px 0 0">Pasta que não está na lista usa a configuração global.</p>
+    </div>
+    <div id="projetos"></div>
+  </section>
+
+  <section>
+    <div class="card">
+      <div class="row-left">
+        <label for="agente"><b>Agente</b></label>
+        <select id="agente"></select>
+        <span class="hint">O mesmo texto vale para Claude e Gemini.</span>
+      </div>
+      <p style="margin:12px 0 6px"><label for="instrucoes" class="hint">Instruções</label></p>
+      <textarea id="instrucoes" rows="15"></textarea>
+    </div>
+
+    <div class="grid-2">
+      <div class="card card-claude" style="margin:0">
+        <b>Claude</b>
+        <div class="field-row">
+          <label>Modelo <select id="modelo"></select></label>
+          <label>Esforço <select id="esforco"></select></label>
+        </div>
+      </div>
+      <div class="card card-gemini" id="qg" style="margin:0">
+        <b>Gemini</b>
+        <div class="field-row">
+          <label>Modelo e esforço <select id="gemini"></select></label>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="card">
+      <div class="row">
+        <span class="hint">Arraste os blocos para mudar a ordem (ou clique e use ↑ ↓). Solte em "Fora do fluxo" para tirar.</span>
+        <span class="legend">
+          <span><i class="dot" style="background:var(--claude)"></i>Claude</span>
+          <span><i class="dot" style="background:var(--gemini)"></i>Gemini</span>
+        </span>
+      </div>
+      <div class="flow-wrap">
+        <div>
+          <div class="fim">🙋 Você pede</div>
+          <div class="seta"></div>
+          <div class="fim chefe">🧠 Claude comanda</div>
+          <div class="seta"></div>
+          <div id="fluxo"></div>
+          <div class="seta" style="margin-top:8px"></div>
+          <div class="fim">✅ Pronto</div>
+        </div>
+        <div>
+          <b>Fora do fluxo</b>
+          <div id="fora"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="card">
+      <div class="row">
+        <div class="row-left">
+          <b style="font-size:14px">Uso das cotas</b>
+          <span class="hint" id="cota-hora" style="font-size:12px">clique em Medir para atualizar (Claude Code gasta ~1 mil tokens do Haiku)</span>
+        </div>
+        <button class="b primary" id="medir" style="padding:6px 12px;font-size:13px">Medir agora</button>
+      </div>
+      <div id="cota">
+        <p class="hint" style="margin:10px 0 2px;font-size:12px">Nenhuma medição feita nesta sessão ainda.</p>
+      </div>
+      <div class="q-legend">
+        <span class="ok">Normal (&lt; 60%)</span>
+        <span class="warn">Atenção (60% – 84%)</span>
+        <span class="bad">Perto do limite (≥ 85%)</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <b style="display:block;margin-bottom:10px;font-size:16px">Regras</b>
+      <div class="rule-row">
+        <label for="min">Não usar um lado com menos de % livre</label>
+        <input id="min" type="number" min="0" max="100" style="width:5.5em;text-align:right">
+      </div>
+      <div class="rule-row">
+        <label for="falhas">Falhas do Gemini antes de voltar ao Claude</label>
+        <input id="falhas" type="number" min="1" style="width:5.5em;text-align:right">
+      </div>
+      <div class="rule-row">
+        <label class="inline" for="revisar"><input id="revisar" type="checkbox"> Revisar pelo outro lado quando houver cota</label>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+const NOMES=['explorer','implementer','test-runner','reviewer','verifier'];
+const INFO={explorer:['🔍','lê o código'],implementer:['🛠️','escreve o código'],'test-runner':['🧪','roda testes'],reviewer:['👀','revisa'],verifier:['🌐','confere no navegador']};
+const LADOS={auto:'quem tiver mais cota',claude:'só Claude',gemini:'só Gemini',oposto:'lado oposto'};
+const COR_GRUPO={claude:'var(--claude)',gemini:'var(--gemini)',outro:'var(--muted)'};
+let cfg,modelos,pego;
+
+const fmtCountdown=d=>{
+  const diff=d.getTime()-Date.now();
+  if(diff<=0)return 'agora';
+  const min=Math.round(diff/60000);
+  if(min<60)return `em ${min}m`;
+  const h=Math.floor(min/60),m=min%60;
+  if(h<24)return `em ${h}h${m?` ${m}m`:''}`;
+  const dias=Math.floor(h/24),hr=h%24;
+  return `em ${dias}d${hr?` ${hr}h`:''}`;
+};
+
+const fmtReset=iso=>{
+  if(!iso)return 'redefinição não informada';
+  const d=new Date(iso);
+  if(Number.isNaN(d.getTime()))return 'redefinição: '+iso;
+  const data=d.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'});
+  const hora=d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+  return `redefine ${data} às ${hora} · ${fmtCountdown(d)}`;
+};
+
+const el=(tag,props={},...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e};
+const opcoes=(sel,lista,valor)=>{sel.replaceChildren(...lista.map(o=>{const[v,t]=Array.isArray(o)?o:[o,o];return new Option(t,v)}));sel.value=valor??''};
+const api=async(url,corpo)=>{const r=await fetch(url,{method:corpo?'POST':'GET',headers:{'X-Token':'__TOKEN__'},body:corpo&&JSON.stringify(corpo)});const d=await r.json();if(!r.ok)throw Error(d.erro);return d};
+const nivelUso=pct=>pct>=85?'bad':pct>=60?'warn':'ok';
+
+const abas=[...document.querySelectorAll('nav button')],telas=document.querySelectorAll('section');
+abas.forEach((x,i)=>x.onclick=()=>abas.forEach((y,j)=>{y.classList.toggle('on',i==j);telas[j].classList.toggle('on',i==j)}));
+
+function projetos(){
+  const lista=Object.entries(cfg.projetos);
+  if(!lista.length){
+    $('projetos').replaceChildren(el('div',{className:'card hint',textContent:'Nenhum projeto específico adicionado ainda. Todos seguem a configuração global.'}));
+    return;
+  }
+  $('projetos').replaceChildren(...lista.map(([pasta,p])=>{
+    const liga=el('input',{type:'checkbox',checked:p.ligado!==false});liga.onchange=()=>p.ligado=liga.checked;
+    const troca=(lado,nome,op)=>{const s=el('select');s.ariaLabel=`${lado} ${nome}`;opcoes(s,[['','(global)'],...op],p[lado]?.[nome]??'');
+      s.onchange=()=>{p[lado]??={};if(s.value)p[lado][nome]=s.value;else delete p[lado][nome]};return s};
+    const tabela=el('table',{},
+      el('tr',{},...['Agente','Claude','Gemini'].map(t=>el('th',{textContent:t}))),
+      ...NOMES.map(n=>el('tr',{},el('td',{textContent:n}),el('td',{},troca('claude',n,['haiku','sonnet','opus','inherit'])),el('td',{},n=='verifier'?'—':troca('gemini',n,modelos)))));
+    const tira=el('button',{className:'b danger',textContent:'Remover projeto'});tira.onclick=()=>{delete cfg.projetos[pasta];projetos()};
+    return el('div',{className:'card'},
+      el('div',{className:'row'},el('b',{className:'proj-path',textContent:pasta}),el('label',{className:'inline'},liga,'Orquestrador ligado')),
+      el('p',{className:'hint',style:'margin:6px 0 4px',textContent:'Só muda o que você escolher; o resto segue o global.'}),
+      tabela,
+      el('div',{style:'margin-top:12px'},tira));
+  }));
+}
+
+function agente(){
+  const n=$('agente').value,a=cfg.agentes[n];
+  $('instrucoes').value=a.instrucoes;$('modelo').value=a.modelo;$('esforco').value=a.esforco;
+  $('qg').hidden=n=='verifier';$('gemini').value=cfg.gemini[n]??'';
+}
+
+function bloco(nome,lado,zona){
+  const d=el('div',{className:'passo',draggable:true,tabIndex:0});d.dataset.nome=nome;d.dataset.lado=lado;
+  const s=el('select');s.ariaLabel='Lado de '+nome;opcoes(s,(nome=='verifier'?['claude']:Object.keys(LADOS)).map(l=>[l,LADOS[l]]),lado);
+  s.onchange=()=>d.dataset.lado=s.value;
+  d.append(el('i',{textContent:INFO[nome][0]}),el('div',{className:'info'},el('b',{textContent:nome}),el('br'),el('span',{className:'hint',textContent:INFO[nome][1]})),s);
+  d.ondragstart=e=>{pego=d;e.dataTransfer.setData('text',nome)};d.ondragend=()=>pego=null;
+  d.onkeydown=e=>{if(e.target!==d)return;
+    if(e.key==='ArrowUp'&&d.previousElementSibling)d.previousElementSibling.before(d);
+    else if(e.key==='ArrowDown'&&d.nextElementSibling)d.nextElementSibling.after(d);else return;
+    e.preventDefault();d.focus()};
+  zona.append(d);
+}
+
+for(const z of [$('fluxo'),$('fora')]){
+  z.ondragover=e=>{e.preventDefault();z.classList.add('drop-over')};
+  z.ondragleave=()=>z.classList.remove('drop-over');
+  z.ondrop=e=>{e.preventDefault();z.classList.remove('drop-over');if(!pego)return;
+    const antes=[...z.children].find(c=>c!==pego&&e.clientY<c.getBoundingClientRect().top+c.offsetHeight/2);
+    z.insertBefore(pego,antes||null)};
+}
+
+const COTA_KEY='orquestrador_ultima_cota_v1';
+
+function cardGrupo(g){
+  const cor=COR_GRUPO[g.cor]||'var(--muted)';
+  const head=el('div',{className:'q-head'},
+    el('b',{},el('i',{className:'dot',style:`background:${cor};margin:0;width:8px;height:8px`}),g.nome));
+  if(!Array.isArray(g.janelas)||!g.janelas.length){
+    return el('div',{className:'q-card'},head,el('p',{className:'hint',style:'margin:0;font-size:11.5px',textContent:'Não foi possível ler a cota agora.'}));
+  }
+  const linhas=g.janelas.map(j=>{
+    const pct=Math.max(0,Math.min(100,Math.round(j.usado*100)));
+    const cls=nivelUso(pct);
+    return el('div',{className:'q-win'},
+      el('div',{className:'q-label'},
+        el('span',{textContent:`Uso ${j.rotulo}`}),
+        el('span',{className:`q-pct ${cls}`,textContent:`${pct}%`})),
+      el('div',{className:'bar'},el('span',{className:cls,style:`width:${pct}%`})),
+      el('div',{className:'q-reset',textContent:fmtReset(j.redefine)}));
+  });
+  return el('div',{className:'q-card'},head,...linhas);
+}
+
+function renderResumoTopo(dados){
+  const itens=[];
+  for(const g of (dados?.grupos||[])){
+    if(!Array.isArray(g.janelas))continue;
+    if(g.id!=='agy:Gemini Models'&&g.id!=='claude-code')continue;
+    const curto=g.id==='claude-code'?'Claude':'Gemini';
+    const j=g.janelas.find(x=>x.rotulo==='5 horas'||x.janela==='5h'||x.janela==='five_hour');
+    if(!j||j.usado==null)continue;
+    const pct=Math.max(0,Math.min(100,Math.round(j.usado*100)));
+    const cor=g.id==='claude-code'?'claude':'gemini';
+    itens.push({ordem:g.id==='agy:Gemini Models'?0:1,cor,texto:`${curto} ${pct}%`});
+  }
+  itens.sort((a,b)=>a.ordem-b.ordem);
+  $('resumo-cota').replaceChildren(...itens.map(it=>{
+    const p=el('span',{className:`mini-pill ${it.cor}`,title:'Uso de 5 horas — clique para ver detalhes',textContent:it.texto});
+    p.onclick=()=>abas[3].click();
+    return p;
+  }));
+}
+
+function renderCotas(dados,medidoEm){
+  const grupos=dados.grupos||[];
+  if(!grupos.length){
+    $('cota').replaceChildren(el('p',{className:'hint',style:'margin:10px 0 2px;font-size:12px',textContent:'Nenhum grupo de cota retornado.'}));
+    $('resumo-cota').replaceChildren();
+    return;
+  }
+  const agy=grupos.filter(g=>String(g.id||'').startsWith('agy:'));
+  const outros=grupos.filter(g=>!String(g.id||'').startsWith('agy:'));
+  const blocos=[];
+  if(agy.length){
+    blocos.push(el('div',{className:'q-group'},
+      el('div',{className:'q-group-title'},el('span',{textContent:'Antigravity'})),
+      el('div',{className:'quota-grid'},...agy.map(cardGrupo))));
+  }
+  if(outros.length){
+    blocos.push(el('div',{className:'q-group'},
+      el('div',{className:'q-group-title'},el('span',{textContent:'Outros provedores'})),
+      el('div',{className:'quota-grid'},...outros.map(cardGrupo))));
+  }
+  $('cota').replaceChildren(...blocos);
+  renderResumoTopo(dados);
+  if(medidoEm){
+    const d=new Date(medidoEm);
+    const data=d.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'});
+    const hora=d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+    $('cota-hora').textContent=`Última medição: ${data} às ${hora} (Antigravity atualiza ao abrir; Claude Code só no botão)`;
+  }
+}
+
+function lerCotaLocal(){
+  try{
+    const raw=localStorage.getItem(COTA_KEY);
+    if(!raw)return null;
+    const reg=JSON.parse(raw);
+    return reg?.dados?.grupos?reg:null;
+  }catch(_){return null;}
+}
+
+function salvarCotaLocal(dados){
+  const registro={dados,medidoEm:new Date().toISOString()};
+  try{localStorage.setItem(COTA_KEY,JSON.stringify(registro))}catch(_){}
+  return registro;
+}
+
+function carregarCotaLocal(){
+  const reg=lerCotaLocal();
+  if(reg)renderCotas(reg.dados,reg.medidoEm);
+}
+
+async function atualizarAgyAuto(){
+  try{
+    const novo=await api('/cota?so=agy');
+    const anterior=lerCotaLocal()?.dados?.grupos||[];
+    const mantidos=anterior.filter(g=>!String(g.id||'').startsWith('agy:'));
+    const combinado={grupos:[...mantidos,...(novo.grupos||[])]};
+    const reg=salvarCotaLocal(combinado);
+    renderCotas(reg.dados,reg.medidoEm);
+  }catch(_){}
+}
+
+$('agente').onchange=agente;
+$('instrucoes').oninput=()=>cfg.agentes[$('agente').value].instrucoes=$('instrucoes').value;
+$('modelo').onchange=()=>cfg.agentes[$('agente').value].modelo=$('modelo').value;
+$('esforco').onchange=()=>cfg.agentes[$('agente').value].esforco=$('esforco').value;
+$('gemini').onchange=()=>cfg.gemini[$('agente').value]=$('gemini').value;
+$('add').onclick=()=>{const p=$('pasta').value.trim().replace(/^"|"$/g,'');if(p){cfg.projetos[p]??={ligado:true};$('pasta').value='';projetos()}};
+$('salvar').onclick=async()=>{
+  cfg.fluxo=[...$('fluxo').children].map(d=>({agente:d.dataset.nome,lado:d.dataset.lado}));
+  cfg.min_livre=$('min').value/100;cfg.falhas=+$('falhas').value;cfg.revisar_outro_lado=$('revisar').checked;
+  const a=$('aviso');
+  try{await api('/config',cfg);a.className='ok';a.textContent='Salvo ✔'}catch(e){a.className='err';a.textContent='Não salvou: '+e.message}};
+$('medir').onclick=async()=>{
+  const btn=$('medir');btn.disabled=true;btn.textContent='Medindo…';
+  $('cota').replaceChildren(el('p',{className:'hint',style:'margin:14px 0 2px',textContent:'Consultando Claude e Gemini…'}));
+  try{
+    const d=await api('/cota');
+    const reg=salvarCotaLocal(d);
+    renderCotas(reg.dados,reg.medidoEm);
+  }catch(e){
+    $('cota').replaceChildren(el('p',{className:'hint',style:'margin:14px 0 2px;color:var(--bad)',textContent:'Erro ao medir: '+e.message}));
+  }finally{btn.disabled=false;btn.textContent='Medir agora'}};
+
+(async()=>{
+  ({config:cfg,modelos}=await api('/config'));
+  opcoes($('agente'),Object.keys(cfg.agentes),Object.keys(cfg.agentes)[0]);
+  opcoes($('modelo'),['haiku','sonnet','opus','inherit']);opcoes($('esforco'),['low','medium','high','xhigh','max']);opcoes($('gemini'),modelos);
+  agente();projetos();
+  cfg.fluxo.forEach(p=>bloco(p.agente,p.lado,$('fluxo')));
+  NOMES.filter(n=>!cfg.fluxo.some(p=>p.agente==n)).forEach(n=>bloco(n,n=='verifier'?'claude':'auto',$('fora')));
+  $('min').value=Math.round(cfg.min_livre*100);$('falhas').value=cfg.falhas;$('revisar').checked=cfg.revisar_outro_lado;
+  carregarCotaLocal();
+  atualizarAgyAuto();
+})();
+</script>
+</body>
+</html>

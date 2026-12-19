@@ -1,0 +1,1 @@
+{"version":"0.0.1","configurations":[{"name":"orquestrador","runtimeExecutable":"python","runtimeArgs":["pagina.py","--sem-abrir"],"port":8765,"url":"http://127.0.0.1:8765"}]}

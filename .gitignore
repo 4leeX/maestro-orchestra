@@ -1,0 +1,12 @@
+# Python
+__pycache__/
+*.py[cod]
+
+# Backups e temporarios
+*.bak
+*.tmp
+.env
+
+# Config local e anotacoes
+.claude/settings.local.json
+PASSAGEM.md
