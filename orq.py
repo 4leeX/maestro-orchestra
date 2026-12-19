@@ -105,6 +105,156 @@ EFFORTS = ("low", "medium", "high", "xhigh", "max")
 SIDES = ("auto", "claude", "gemini", "oposto")
 GEMINI = re.compile(r"gemini-(4-)?(hydrogen|carbon|helium)-(low|medium|high|xhigh)")
 FRONT = re.compile(r"\A---\n(.*?)\n---\n", re.S)
+LOCAL_START = "<!-- maestro-orchestra:inicio -->"
+LOCAL_END = "<!-- maestro-orchestra:fim -->"
+LOCAL_BLOCK = re.compile(rf"\n?{re.escape(LOCAL_START)}.*?{re.escape(LOCAL_END)}\n?", re.S)
+
+
+def _detect_project_info(root):
+    """Lightweight pure-Python detection (0 tokens): stack, validation command and ignore dirs."""
+    stacks, cmds = [], []
+    pkg_path = root / "package.json"
+    if pkg_path.exists():
+        try:
+            pkg = json.loads(pkg_path.read_text(encoding="utf-8", errors="replace"))
+        except ValueError:
+            pkg = {}
+        deps = {**pkg.get("dependencies", {}), **pkg.get("devDependencies", {})}
+        scripts = pkg.get("scripts", {})
+        if "next" in deps:
+            stacks.append("Next.js")
+        elif "react" in deps:
+            stacks.append("React")
+        elif "vue" in deps:
+            stacks.append("Vue")
+        if "express" in deps:
+            stacks.append("Express")
+        if "typescript" in deps or (root / "tsconfig.json").exists():
+            stacks.append("TypeScript")
+        if not stacks:
+            stacks.append("Node.js")
+        if "test" in scripts and "no test specified" not in str(scripts["test"]):
+            cmds.append("npm test")
+        if "typecheck" in scripts:
+            cmds.append("npm run typecheck")
+        elif (root / "tsconfig.json").exists():
+            cmds.append("npx tsc --noEmit")
+        if "lint" in scripts and not cmds:
+            cmds.append("npm run lint")
+
+    comp_path = root / "composer.json"
+    if comp_path.exists():
+        text = comp_path.read_text(encoding="utf-8", errors="replace")
+        stacks.append("Laravel / PHP" if "laravel/framework" in text else "PHP")
+        cmds.append("php artisan test" if (root / "artisan").exists() else "php -l <arquivo>")
+
+    if (root / "pyproject.toml").exists() or (root / "requirements.txt").exists() or any(root.glob("*.py")):
+        stacks.append("Python")
+        if (root / "orq.py").exists():
+            cmds.append("python orq.py test")
+        elif any(root.glob("test_*.py")) or (root / "tests").is_dir():
+            cmds.append("python -m pytest -q")
+
+    if (root / "go.mod").exists():
+        stacks.append("Go")
+        cmds.append("go test ./...")
+    if (root / "Cargo.toml").exists():
+        stacks.append("Rust")
+        cmds.append("cargo test")
+    if not stacks and any(root.glob("*.html")):
+        stacks.append("HTML/JS")
+
+    ignores = [d + "/" for d in ("node_modules", "vendor", ".next", "dist", "build", "storage", "__pycache__", ".venv", ".git")
+               if (root / d).exists()]
+    return (
+        " / ".join(dict.fromkeys(stacks)) or "não detectada",
+        " · ".join(f"`{c}`" for c in cmds[:2]) or "definir conforme o projeto",
+        ", ".join(f"`{i}`" for i in ignores),
+    )
+
+
+def _project_agent_denies(root):
+    sl = root / ".claude" / "settings.local.json"
+    if not sl.exists():
+        return []
+    try:
+        data = json.loads(sl.read_text(encoding="utf-8", errors="replace"))
+    except ValueError:
+        return []
+    return [str(r) for r in data.get("permissions", {}).get("deny", []) if "Agent(" in str(r)]
+
+
+def claude_local_status(folder):
+    """Status of CLAUDE.local.md, .gitignore coverage and blocked agents for a project."""
+    root = Path(folder)
+    if not root.is_dir():
+        return {"existe": False, "ignorado": False, "bloqueios": [], "temGit": False}
+    tem_git = (root / ".git").exists()
+    gi = root / ".gitignore"
+    ignorado = False
+    if gi.exists():
+        for ln in gi.read_text(encoding="utf-8", errors="replace").splitlines():
+            s = ln.strip().lstrip("/")
+            if s.lower() == "claude.local.md":
+                ignorado = True
+                break
+    return {
+        "existe": (root / "CLAUDE.local.md").exists(),
+        "ignorado": ignorado,
+        "bloqueios": _project_agent_denies(root),
+        "temGit": tem_git,
+    }
+
+
+def _render_local_block(root, regras_extras=""):
+    stack, valid, ignores = _detect_project_info(root)
+    lines = [
+        LOCAL_START,
+        "## maestro-orchestra",
+        "- **Tarefas médias ou grandes** (2+ arquivos, feature/tela, bug sem causa óbvia, testes, revisão): chame a skill `/orquestrador` e siga a configuração do usuário (`fluxo`, `lado`, modelo e esforço de cada agente — seja dividindo entre Claude e Gemini ou usando apenas agentes Claude).",
+        "- **Economia de cota:** siga o `lado` e o `min_livre` da config; quando houver folga no Gemini, prefira delegar as etapas permitidas para poupar o Claude (`verifier` é sempre Claude).",
+        "- **Tarefas pequenas** (pergunta rápida ou ajuste simples em 1 arquivo): faça direto, sem orquestrador.",
+        "- **Depois de delegar ao Gemini:** confira o `git diff` antes de concluir; se atingir o limite de `falhas`, a tarefa volta ao Claude.",
+        f"- Stack detectada: {stack}",
+        f"- Validação sugerida: {valid}",
+    ]
+    if ignores:
+        lines.append(f"- Ignore: {ignores}")
+    bloqueios = _project_agent_denies(root)
+    if bloqueios:
+        lines.append(f"- Atenção: `.claude/settings.local.json` bloqueia {', '.join(bloqueios)}")
+    extras = [ln.strip() for ln in str(regras_extras or "").splitlines() if ln.strip()]
+    if extras:
+        lines.append("- Regras extras deste projeto:")
+        for ex in extras:
+            lines.append(f"  - {ex.lstrip('-* ').strip()}")
+    lines.append(LOCAL_END)
+    return "\n".join(lines) + "\n"
+
+
+def sync_claude_local(folder, enabled, regras_extras=""):
+    """Create/update or cleanly remove only the maestro-orchestra block in <folder>/CLAUDE.local.md."""
+    root = Path(folder)
+    if not root.is_dir():
+        return
+    path = root / "CLAUDE.local.md"
+    old = path.read_text(encoding="utf-8", errors="replace") if path.exists() else ""
+    if enabled:
+        block = _render_local_block(root, regras_extras=regras_extras)
+        if LOCAL_START in old and LOCAL_END in old:
+            new = LOCAL_BLOCK.sub(block, old, count=1)
+        elif old.strip():
+            new = old.rstrip() + "\n\n" + block
+        else:
+            new = block
+        if new != old:
+            path.write_text(new, encoding="utf-8")
+    elif path.exists() and LOCAL_START in old and LOCAL_END in old:
+        rest = LOCAL_BLOCK.sub("", old).strip()
+        if rest:
+            path.write_text(rest + "\n", encoding="utf-8")
+        else:
+            path.unlink()
 
 
 def load():
@@ -164,12 +314,24 @@ def save(config):
         new = f"---\n{head}\n---\n\n{agent['instrucoes'].strip()}\n"
         if new != text:
             files[path] = (text, new)
+    prev_projects = set(load().get("projetos", {}).keys())
     for path, (old, new) in files.items():
         path.with_suffix(".md.bak").write_text(old, encoding="utf-8")
         path.write_text(new, encoding="utf-8")
     temp = CONFIG.with_suffix(".tmp")
     temp.write_text(json.dumps(config, ensure_ascii=False, indent=2), encoding="utf-8")
     temp.replace(CONFIG)
+    cur_projects = config.get("projetos", {})
+    for folder, project in cur_projects.items():
+        try:
+            sync_claude_local(folder, project.get("ligado", True), project.get("regras_extras", ""))
+        except OSError:
+            pass
+    for removed in prev_projects - set(cur_projects.keys()):
+        try:
+            sync_claude_local(removed, False)
+        except OSError:
+            pass
 
 
 def effective(folder):
@@ -179,7 +341,7 @@ def effective(folder):
     matches = [p for p in config["projetos"] if here.is_relative_to(Path(p).resolve())]
     project = config["projetos"][max(matches, key=len)] if matches else {}
     config["gemini"] = {**config["gemini"], **project.get("gemini", {})}
-    config["ligado"] = project.get("ligado", True)
+    config["ligado"] = bool(matches) and project.get("ligado", True)
     config["claude"] = {n: a["modelo"] for n, a in config["agentes"].items()} | project.get("claude", {})
     return config
 
@@ -301,6 +463,34 @@ def test():
         save(config)
         assert "model: sonnet" in Path(tmp, "explorer.md").read_text(encoding="utf-8")
         assert effective(tmp)["claude"]["explorer"] == "opus"
+        assert effective(tmp)["ligado"] is True
+        assert effective(Path(tmp).parent)["ligado"] is False
+        # CLAUDE.local.md sync test (preserve user notes, then remove block on disable/remove)
+        local_md = Path(tmp, "CLAUDE.local.md")
+        assert local_md.exists() and LOCAL_START in local_md.read_text(encoding="utf-8")
+        local_md.write_text("Nota do usuario.\n\n" + local_md.read_text(encoding="utf-8"), encoding="utf-8")
+        config["projetos"][tmp]["ligado"] = False
+        save(config)
+        assert "Nota do usuario." in local_md.read_text(encoding="utf-8")
+        assert LOCAL_START not in local_md.read_text(encoding="utf-8")
+        config["projetos"][tmp]["ligado"] = True
+        config["projetos"][tmp]["regras_extras"] = "Sem Co-Authored-By"
+        (Path(tmp) / ".claude").mkdir(exist_ok=True)
+        (Path(tmp) / ".claude" / "settings.local.json").write_text(
+            json.dumps({"permissions": {"deny": ["Agent(explorer)"]}}), encoding="utf-8")
+        save(config)
+        txt = local_md.read_text(encoding="utf-8")
+        assert "Nota do usuario." in txt and LOCAL_START in txt
+        assert "Sem Co-Authored-By" in txt and "Agent(explorer)" in txt
+        st_info = claude_local_status(tmp)
+        assert st_info["existe"] is True and st_info["ignorado"] is False
+        assert "Agent(explorer)" in st_info["bloqueios"]
+        (Path(tmp) / ".gitignore").write_text("CLAUDE.local.md\n", encoding="utf-8")
+        assert claude_local_status(tmp)["ignorado"] is True
+        local_md.unlink()
+        config["projetos"] = {}
+        save(config)
+        assert not local_md.exists()
         config["analise_modelo"] = "gemini-4-hydrogen-low"
         save(config)
         config["analise_modelo"] = "claude-opus-5-5-low"

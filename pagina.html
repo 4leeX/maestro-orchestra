@@ -410,6 +410,21 @@ th { text-align: left; font-size: 10px; font-weight: 700; text-transform: upperc
 td { padding: 7px 6px; border-bottom: 1px solid var(--line); }
 tr:last-child td { border-bottom: 0; }
 .proj-path { font: 600 12px ui-monospace, Consolas, monospace; word-break: break-all; }
+.proj-details { margin-top: 8px; }
+.proj-details > summary {
+  cursor: pointer;
+  list-style: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+  user-select: none;
+}
+.proj-details > summary::-webkit-details-marker { display: none; }
+.proj-details > summary::before { content: "▸"; font-size: 11px; transition: transform .15s; display: inline-block; }
+.proj-details[open] > summary::before { transform: rotate(90deg); }
+.proj-details > summary:hover { color: var(--text); }
 .inline { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; font-size: 12px; }
 
 .pills { display: flex; gap: 5px; flex-wrap: wrap; }
@@ -775,7 +790,7 @@ section.view.cat-view.on { flex-direction: row; }
               <input id="pasta" type="text" class="mono" placeholder="Caminho completo da pasta do projeto">
               <button class="btn primary" id="add" type="button">Adicionar pasta</button>
             </div>
-            <p class="hint" style="margin:8px 0 0">Pasta que não está na lista usa a configuração global.</p>
+            <p class="hint" style="margin:8px 0 0">Somente projetos adicionados aqui (e ligados) usam o orquestrador. Pastas fora da lista ficam desligadas.</p>
           </div>
           <div id="projetos" style="display:flex;flex-direction:column;gap:12px"></div>
         </div>
@@ -1050,11 +1065,56 @@ function projetos(){
         toastAviso('Não removeu: '+e.message,true);
       }
     };
+    const extras=el('textarea',{
+      rows:3,
+      value:p.regras_extras||'',
+      placeholder:'Uma regra por linha (ex.: Sem Co-Authored-By, não mexer em migrations)',
+      style:'margin-top:6px;min-height:58px;font-size:11.5px;padding:8px 10px'
+    });
+    extras.oninput=()=>{p.regras_extras=extras.value;markDirty()};
+
+    const avisosBox=el('div',{style:'display:flex;flex-direction:column;gap:4px;margin-top:8px'});
+    const aplicarStatus=st=>{
+      avisosBox.replaceChildren();
+      if(st.temGit&&st.existe&&!st.ignorado){
+        avisosBox.append(el('div',{className:'info-box heavy',style:'padding:6px 9px;font-size:11px',textContent:'⚠ CLAUDE.local.md não está no .gitignore deste projeto (cuidado para não commitar).'}));
+      }
+      if(st.bloqueios?.length){
+        avisosBox.append(el('div',{className:'info-box heavy',style:'padding:6px 9px;font-size:11px;border-color:color-mix(in srgb,var(--bad) 50%,transparent);color:var(--bad)',textContent:'⚠ settings.local.json bloqueia: '+st.bloqueios.join(', ')}));
+      }
+    };
+    api('/projeto/status',{pasta}).then(aplicarStatus).catch(()=>{});
+
+    const qtdOv=Object.keys(p.claude||{}).length+Object.keys(p.gemini||{}).length;
+    const temExtras=Boolean((p.regras_extras||'').trim());
+    const extraTxt=temExtras?' + regras extras':'';
+    const resumo=qtdOv?`Modelos e regras (${qtdOv} personalizado${qtdOv>1?'s':''}${extraTxt})`:`Modelos e regras (tudo no global${extraTxt})`;
+    const details=el('details',{className:'proj-details'},
+      el('summary',{textContent:resumo}),
+      el('p',{className:'hint',style:'margin:8px 0 2px',textContent:'Regras extras (entram no bloco do CLAUDE.local.md deste projeto ao salvar):'}),
+      extras,
+      el('p',{className:'hint',style:'margin:10px 0 2px',textContent:'Só muda o que você escolher; o resto segue o global.'}),
+      tabela);
+
+    const resync=el('button',{className:'btn sm',type:'button',textContent:'↻ Re-sincronizar CLAUDE.local.md'});
+    resync.onclick=async()=>{
+      resync.disabled=true;
+      try{
+        const st=await api('/projeto/resync',{pasta});
+        aplicarStatus(st);
+        toastAviso('CLAUDE.local.md re-sincronizado ✔');
+      }catch(e){
+        toastAviso('Erro: '+e.message,true);
+      }finally{
+        resync.disabled=false;
+      }
+    };
+
     return el('div',{className:'card'},
       el('div',{className:'row'},el('b',{className:'proj-path',textContent:pasta}),el('label',{className:'inline'},liga,'Orquestrador ligado')),
-      el('p',{className:'hint',style:'margin:6px 0 2px',textContent:'Só muda o que você escolher; o resto segue o global.'}),
-      tabela,
-      el('div',{style:'margin-top:12px'},tira));
+      avisosBox,
+      details,
+      el('div',{style:'margin-top:12px;display:flex;gap:8px;flex-wrap:wrap'},resync,tira));
   }));
 }
 

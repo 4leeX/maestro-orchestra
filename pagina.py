@@ -61,6 +61,15 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/config":
                 orq.save(data)
                 return self.reply(200, {"ok": True})
+            elif self.path == "/projeto/status":
+                return self.reply(200, orq.claude_local_status(data["pasta"]))
+            elif self.path == "/projeto/resync":
+                cfg = orq.load()
+                proj = next((v for k, v in cfg.get("projetos", {}).items() if orq.Path(k).resolve() == orq.Path(data["pasta"]).resolve()), None)
+                if proj is None:
+                    return self.reply(400, {"erro": "projeto não cadastrado"})
+                orq.sync_claude_local(data["pasta"], proj.get("ligado", True), proj.get("regras_extras", ""))
+                return self.reply(200, orq.claude_local_status(data["pasta"]))
             elif self.path == "/catalogo/projeto":
                 return self.reply(200, catalogo.list_project(data["pasta"]))
             elif self.path == "/catalogo/analisar":
