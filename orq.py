@@ -7,6 +7,8 @@ HOME = Path(os.environ.get("ORQ_HOME") or Path.home())  # ORQ_HOME: tests only
 CONFIG = HOME / ".claude" / "orquestrador.json"
 AGENTS = HOME / ".claude" / "agents"
 HISTORY = HOME / ".claude" / "orquestrador-historico.jsonl"
+CLAUDE_QUOTA_CACHE = Path(tempfile.gettempdir()) / "maestro-claude-quota-cache.json"
+CLAUDE_QUOTA_TTL = 180  # 3 minutes
 AGY = Path(os.environ.get("LOCALAPPDATA", "")) / "agy" / "bin" / "agy.exe"
 
 
@@ -347,20 +349,43 @@ def effective(folder):
     return config
 
 
-def measure_all(incluir_claude=True):
-    """All quota groups (optionally Claude Code + every group returned by agy), with used fraction and reset times."""
+def _read_claude_cache():
+    try:
+        data = json.loads(CLAUDE_QUOTA_CACHE.read_text(encoding="utf-8"))
+        if time.time() - float(data.get("ts", 0)) < CLAUDE_QUOTA_TTL and isinstance(data.get("grupo"), dict):
+            return data["grupo"]
+    except Exception:
+        pass
+    return None
+
+
+def _write_claude_cache(grupo):
+    try:
+        CLAUDE_QUOTA_CACHE.write_text(json.dumps({"ts": time.time(), "grupo": grupo}), encoding="utf-8")
+    except OSError:
+        pass
+
+
+def measure_all(incluir_claude=True, usar_cache=True):
+    """All quota groups (optionally Claude Code with 3-min cache + live agy groups), with used fraction and reset times."""
     grupos = []
     if incluir_claude:
-        # Claude Code (spends ~1k Haiku tokens; neutral cwd and no tools/settings keep it that small)
-        try:
-            out = call(
-                ["claude", "-p", "OK", "--model", "haiku", "--output-format", "stream-json", "--verbose",
-                 "--setting-sources", "", "--strict-mcp-config", "--tools", "", "--system-prompt", "Reply OK.",
-                 "--no-session-persistence", "--disable-slash-commands"],
-                cwd=tempfile.gettempdir(), timeout=120).stdout
-            grupos.append(claude_group(out))
-        except Exception:
-            grupos.append({"id": "claude-code", "nome": "Claude Code", "cor": "claude", "janelas": None})
+        cached = _read_claude_cache() if usar_cache else None
+        if cached is not None:
+            grupos.append(cached)
+        else:
+            # Claude Code (spends ~1k Haiku tokens; neutral cwd and no tools/settings keep it that small)
+            try:
+                out = call(
+                    ["claude", "-p", "OK", "--model", "haiku", "--output-format", "stream-json", "--verbose",
+                     "--setting-sources", "", "--strict-mcp-config", "--tools", "", "--system-prompt", "Reply OK.",
+                     "--no-session-persistence", "--disable-slash-commands"],
+                    cwd=tempfile.gettempdir(), timeout=120).stdout
+                g = claude_group(out)
+                _write_claude_cache(g)
+                grupos.append(g)
+            except Exception:
+                grupos.append({"id": "claude-code", "nome": "Claude Code", "cor": "claude", "janelas": None})
 
     # agy (free, returns Gemini Models, Claude and GPT models, and any future group)
     try:
@@ -372,24 +397,14 @@ def measure_all(incluir_claude=True):
     return {"grupos": grupos}
 
 
-def measure_detail():
+def measure_detail(usar_cache=True):
     """Used fraction per side and window: {'gemini': {'5h': x, 'semanal': y}, 'claude': ...}."""
-    probes = {
-        "gemini": lambda: gemini_windows(json.loads(call(
-            [str(AGY), "-p", "/usage", "--output-format", "json"], timeout=90).stdout)),
-        # spends ~1k Haiku tokens; neutral cwd and no tools/settings keep it that small
-        "claude": lambda: claude_windows(call(
-            ["claude", "-p", "OK", "--model", "haiku", "--output-format", "stream-json", "--verbose",
-             "--setting-sources", "", "--strict-mcp-config", "--tools", "", "--system-prompt", "Reply OK.",
-             "--no-session-persistence", "--disable-slash-commands"],
-            cwd=tempfile.gettempdir(), timeout=120).stdout),
-    }
-    detail = {}
-    for side, probe in probes.items():
-        try:
-            detail[side] = probe()
-        except Exception:
-            detail[side] = None
+    detail = {"gemini": None, "claude": None}
+    for g in measure_all(incluir_claude=True, usar_cache=usar_cache).get("grupos", []):
+        if g.get("id") == "claude-code" and g.get("janelas"):
+            detail["claude"] = {j["rotulo"].replace("5 horas", "5h").lower(): j["usado"] for j in g["janelas"]}
+        elif g.get("id") == "agy:Gemini Models" and g.get("janelas"):
+            detail["gemini"] = {j["rotulo"].replace("5 horas", "5h").lower(): j["usado"] for j in g["janelas"]}
     return detail
 
 
@@ -485,8 +500,13 @@ def test():
     assert round(claude_windows(json.dumps(event, separators=(",", ":")))["5h"], 2) == .2
     assert claude_group(json.dumps(event, separators=(",", ":")))["janelas"][0]["redefine"].endswith("Z")
     with tempfile.TemporaryDirectory() as tmp:
-        global CONFIG, AGENTS
-        real, CONFIG, AGENTS = (CONFIG, AGENTS), Path(tmp, "c.json"), Path(tmp)
+        global CONFIG, AGENTS, CLAUDE_QUOTA_CACHE
+        real, CONFIG, AGENTS, CLAUDE_QUOTA_CACHE = (CONFIG, AGENTS, CLAUDE_QUOTA_CACHE), Path(tmp, "c.json"), Path(tmp), Path(tmp, "qc.json")
+        sample_g = {"id": "claude-code", "nome": "Claude Code", "cor": "claude", "janelas": []}
+        _write_claude_cache(sample_g)
+        assert _read_claude_cache() == sample_g
+        Path(tmp, "qc.json").write_text(json.dumps({"ts": time.time() - CLAUDE_QUOTA_TTL - 10, "grupo": sample_g}), encoding="utf-8")
+        assert _read_claude_cache() is None
         Path(tmp, "explorer.md").write_text("---\nname: explorer\nmodel: haiku\n---\n\nOi.\n", encoding="utf-8")
         config = load()
         config["agentes"]["explorer"]["modelo"] = "sonnet"
@@ -537,7 +557,7 @@ def test():
             raise AssertionError("aceitou Claude no Gemini")
         except ValueError:
             pass
-        CONFIG, AGENTS = real
+        CONFIG, AGENTS, CLAUDE_QUOTA_CACHE = real
     print("ok")
 
 

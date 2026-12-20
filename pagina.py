@@ -45,7 +45,7 @@ class Handler(BaseHTTPRequestHandler):
         elif self.path == "/config":
             self.reply(200, {"config": orq.load(), "modelos": gemini_models()})
         elif self.path == "/cota":
-            self.reply(200, orq.measure_all(incluir_claude=True))
+            self.reply(200, orq.measure_all(incluir_claude=True, usar_cache=False))
         elif self.path == "/cota?so=agy":
             self.reply(200, orq.measure_all(incluir_claude=False))
         elif self.path == "/catalogo":
