@@ -1,15 +1,16 @@
 """orq.py quota | config [--dir pasta] | run <agente> "<tarefa>" [--dir pasta] | test"""
-import json, os, re, subprocess, sys, tempfile
+import json, os, re, subprocess, sys, tempfile, time
 from datetime import datetime, timezone
 from pathlib import Path
 
 HOME = Path(os.environ.get("ORQ_HOME") or Path.home())  # ORQ_HOME: tests only
 CONFIG = HOME / ".claude" / "orquestrador.json"
 AGENTS = HOME / ".claude" / "agents"
+HISTORY = HOME / ".claude" / "orquestrador-historico.jsonl"
 AGY = Path(os.environ.get("LOCALAPPDATA", "")) / "agy" / "bin" / "agy.exe"
 
 
-def call(cmd, cwd=None, timeout=900):
+def call(cmd, cwd=None, timeout=180):
     return subprocess.run(cmd, cwd=cwd, timeout=timeout, stdin=subprocess.DEVNULL,
                           capture_output=True, text=True, encoding="utf-8", errors="replace")
 
@@ -411,6 +412,30 @@ def prompt_for(agent, task):
     return f"{body}\n## Tarefa\n{task}"
 
 
+def _log_history(folder, agent, model, dur_s, status, usage=None, task="", response=""):
+    """Append one compact JSONL line to the global Gemini history file (never writes to project)."""
+    try:
+        HISTORY.parent.mkdir(parents=True, exist_ok=True)
+        usage = usage or {}
+        entry = {
+            "ts": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+            "projeto": str(Path(folder or ".").resolve()),
+            "agente": agent,
+            "lado": "gemini",
+            "modelo": model,
+            "duracao_s": round(dur_s, 1),
+            "entrada": int(usage.get("input_tokens") or 0),
+            "saida": int(usage.get("output_tokens") or 0),
+            "status": status,
+            "pedido": re.sub(r"\s+", " ", str(task)).strip()[:240],
+            "resposta": re.sub(r"\s+", " ", str(response)).strip()[:360],
+        }
+        with HISTORY.open("a", encoding="utf-8") as f:
+            f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+    except OSError:
+        pass
+
+
 def run(agent, task, folder):
     config = effective(folder)
     model = config["gemini"].get(agent)
@@ -421,15 +446,21 @@ def run(agent, task, folder):
     cmd = [str(AGY), "--model", model, "--output-format", "json", "-p", prompt_for(agent, task)]
     if agent in ("implementer", "test-runner"):
         cmd[1:1] = ["--mode", "accept-edits"]
+    t0 = time.monotonic()
     try:
         done = call(cmd, cwd=folder)
         data = json.loads(done.stdout)
     except (subprocess.TimeoutExpired, ValueError, OSError) as error:
+        _log_history(folder, agent, model, time.monotonic() - t0, "erro", task=task, response=type(error).__name__)
         sys.exit(f"ERRO: agy falhou ({type(error).__name__})")
     if data.get("status") != "SUCCESS" or not data.get("response", "").strip():
-        sys.exit(f"ERRO: agy {data.get('status')}: {data.get('error') or done.stderr[-500:]}")
+        err_msg = data.get("error") or done.stderr[-500:]
+        _log_history(folder, agent, model, time.monotonic() - t0, "erro", usage=data.get("usage"), task=task, response=err_msg)
+        sys.exit(f"ERRO: agy {data.get('status')}: {err_msg}")
     usage = data.get("usage", {})
-    print(data["response"].strip())
+    resp = data["response"].strip()
+    _log_history(folder, agent, model, time.monotonic() - t0, "ok", usage=usage, task=task, response=resp)
+    print(resp)
     print(f"\n[{model} | entrada {usage.get('input_tokens')} saída {usage.get('output_tokens')}]")
 
 

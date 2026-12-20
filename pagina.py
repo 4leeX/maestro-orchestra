@@ -3,6 +3,7 @@ import json, re, secrets, sys, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import catalogo
+import historico
 import orq
 
 PORT = 8765
@@ -90,6 +91,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200, catalogo.copy_skill(data["id"], data["destino"], folder=pasta))
             elif self.path == "/catalogo/abrir":
                 return self.reply(200, catalogo.open_folder(data["id"], folder=pasta))
+            elif self.path == "/historico":
+                return self.reply(200, historico.list_project(data["pasta"]))
+            elif self.path == "/historico/limpar":
+                return self.reply(200, historico.clean_old(data.get("dias", 30)))
             else:
                 return self.reply(404, {"erro": "rota não encontrada"})
         except (ValueError, KeyError, TypeError, AttributeError, OSError) as error:

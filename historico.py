@@ -1,0 +1,396 @@
+"""historico.py — lê logs do Gemini (orquestrador-historico.jsonl) e sessões do Claude Code (somente leitura)."""
+import json, os, re, sys, tempfile
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+import orq
+
+
+def _home():
+    return Path(os.environ.get("ORQ_HOME") or Path.home())
+
+
+def _history_file():
+    return _home() / ".claude" / "orquestrador-historico.jsonl"
+
+
+def _claude_projects_dir():
+    return _home() / ".claude" / "projects"
+
+
+def _parse_ts(val):
+    if not val:
+        return None
+    try:
+        s = str(val).replace("Z", "+00:00")
+        dt = datetime.fromisoformat(s)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.astimezone(timezone.utc)
+    except ValueError:
+        return None
+
+
+def _norm_path(p):
+    try:
+        return str(Path(p).resolve()).lower()
+    except OSError:
+        return str(p).lower().rstrip("\\/")
+
+
+def _load_gemini_entries(folder_norm):
+    hf = _history_file()
+    if not hf.exists():
+        return []
+    out = []
+    for ln in hf.read_text(encoding="utf-8", errors="replace").splitlines():
+        if not ln.strip():
+            continue
+        try:
+            e = json.loads(ln)
+        except ValueError:
+            continue
+        if _norm_path(e.get("projeto", "")) != folder_norm:
+            continue
+        dt = _parse_ts(e.get("ts"))
+        out.append({
+            "id": f"g-{len(out)}-{e.get('ts', '')}",
+            "ts": e.get("ts"),
+            "dt": dt,
+            "agent": e.get("agente", "?"),
+            "side": "gemini",
+            "model": e.get("modelo", "gemini"),
+            "durS": float(e.get("duracao_s") or 0),
+            "inTok": int(e.get("entrada") or 0),
+            "outTok": int(e.get("saida") or 0),
+            "status": "ok" if e.get("status") == "ok" else "erro",
+            "ask": e.get("pedido", ""),
+            "res": e.get("resposta", ""),
+        })
+    return out
+
+
+def _read_claude_session(jsonl_path, folder_norm):
+    """Extract compact session summary & Agent(...) steps from a Claude Code JSONL log (read-only)."""
+    title = ""
+    cwd = ""
+    first_dt = None
+    last_dt = None
+    steps = []
+    try:
+        raw_lines = jsonl_path.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return None
+
+    for ln in raw_lines:
+        if not ln.strip():
+            continue
+        try:
+            obj = json.loads(ln)
+        except ValueError:
+            continue
+        if not cwd and obj.get("cwd"):
+            cwd = str(obj["cwd"])
+        dt = _parse_ts(obj.get("timestamp"))
+        if dt:
+            if first_dt is None or dt < first_dt:
+                first_dt = dt
+            if last_dt is None or dt > last_dt:
+                last_dt = dt
+
+        msg = obj.get("message") or {}
+        role = msg.get("role") or obj.get("type")
+        content = msg.get("content")
+
+        # First real user prompt becomes the demand title
+        if not title and role == "user":
+            txt = ""
+            if isinstance(content, str):
+                txt = content
+            elif isinstance(content, list):
+                for part in content:
+                    if isinstance(part, dict) and part.get("type") == "text":
+                        txt = part.get("text", "")
+                        break
+            txt = re.sub(r"\s+", " ", txt).strip()
+            if txt and not txt.startswith("<"):
+                title = txt[:120]
+
+        # Extract native Agent(...) / Task(...) tool calls
+        if isinstance(content, list) and role == "assistant":
+            usage = msg.get("usage") or {}
+            in_tok = int(usage.get("input_tokens") or 0) + int(usage.get("cache_read_input_tokens") or 0)
+            out_tok = int(usage.get("output_tokens") or 0)
+            model = str(msg.get("model") or "claude")
+            for part in content:
+                if not isinstance(part, dict) or part.get("type") != "tool_use":
+                    continue
+                tname = part.get("name", "")
+                if tname not in ("Agent", "Task"):
+                    continue
+                inp = part.get("input") or {}
+                sub_type = inp.get("subagent_type") or inp.get("agent") or "agent"
+                desc = inp.get("description") or inp.get("prompt", "")
+                desc = re.sub(r"\s+", " ", str(desc)).strip()[:240]
+                m_override = inp.get("model") or model
+                steps.append({
+                    "id": f"c-{jsonl_path.stem[:8]}-{len(steps)}",
+                    "ts": obj.get("timestamp"),
+                    "dt": dt,
+                    "agent": sub_type,
+                    "side": "claude",
+                    "model": str(m_override),
+                    "durS": 0.0,
+                    "inTok": in_tok,
+                    "outTok": out_tok,
+                    "status": "ok",
+                    "ask": desc,
+                    "res": "Executado via agente nativo do Claude Code.",
+                })
+
+    if cwd and _norm_path(cwd) != folder_norm:
+        return None
+    if not cwd:
+        return None
+    if not title and not steps:
+        return None
+
+    return {
+        "id": jsonl_path.stem,
+        "sessionName": jsonl_path.stem[:18],
+        "title": title or f"Sessão {jsonl_path.stem[:8]}",
+        "startDt": first_dt,
+        "endDt": last_dt or first_dt,
+        "steps": steps,
+    }
+
+
+def _load_claude_sessions(folder_norm, max_files=40):
+    base = _claude_projects_dir()
+    if not base.is_dir():
+        return []
+    candidates = sorted(base.rglob("*.jsonl"), key=lambda p: p.stat().st_mtime if p.exists() else 0, reverse=True)
+    sessions = []
+    for path in candidates:
+        # Skip subagent nested logs so we don't duplicate sessions
+        if "subagents" in path.parts:
+            continue
+        sess = _read_claude_session(path, folder_norm)
+        if sess:
+            sessions.append(sess)
+            if len(sessions) >= max_files:
+                break
+    return sessions
+
+
+def _detect_warnings(steps):
+    warnings = []
+    # 1. Fallback: Gemini error followed by Claude running the same agent
+    for i, s in enumerate(steps):
+        if s["side"] == "gemini" and s["status"] == "erro":
+            for nxt in steps[i + 1:]:
+                if nxt["side"] == "claude" and nxt["agent"] == s["agent"]:
+                    s["status"] = "fallback"
+                    warnings.append(f"Fallback: {s['agent']} falhou no Gemini e voltou ao Claude.")
+                    break
+
+    # 2. Reviewer on same side as implementer
+    last_impl = None
+    for s in steps:
+        if s["agent"] == "implementer" and s["status"] == "ok":
+            last_impl = s["side"]
+        elif s["agent"] == "reviewer" and last_impl and s["side"] == last_impl:
+            warnings.append(f"Desvio da regra: reviewer rodou no mesmo lado que implementou ({s['side']}).")
+            last_impl = None
+    return warnings
+
+
+def list_project(folder):
+    """Return merged sessions (Claude Code + Gemini orq.py) and weekly savings scoreboard."""
+    cfg = orq.load()
+    target = Path(folder).resolve()
+    if not any(Path(reg).resolve() == target for reg in cfg.get("projetos", {})):
+        raise ValueError("projeto não está cadastrado na aba Projetos")
+
+    folder_norm = _norm_path(target)
+    gemini_entries = _load_gemini_entries(folder_norm)
+    sessions = _load_claude_sessions(folder_norm)
+
+    # Match Gemini entries into Claude sessions by time window (±10 min)
+    unmatched = []
+    for g in gemini_entries:
+        placed = False
+        if g["dt"]:
+            for s in sessions:
+                if s["startDt"] and s["endDt"]:
+                    lo = s["startDt"] - timedelta(minutes=10)
+                    hi = s["endDt"] + timedelta(minutes=10)
+                    if lo <= g["dt"] <= hi:
+                        s["steps"].append(g)
+                        placed = True
+                        break
+        if not placed:
+            unmatched.append(g)
+
+    if unmatched:
+        unmatched.sort(key=lambda x: x["dt"] or datetime.min.replace(tzinfo=timezone.utc))
+        sessions.append({
+            "id": "orq-direto",
+            "sessionName": "orq.py direto",
+            "title": "Chamadas diretas ao Gemini (orq.py)",
+            "startDt": unmatched[0]["dt"],
+            "endDt": unmatched[-1]["dt"],
+            "steps": unmatched,
+        })
+
+    # Keep only sessions that have agent steps (Gemini or Claude native)
+    sessions = [s for s in sessions if s["steps"]]
+    sessions.sort(key=lambda s: s["endDt"] or datetime.min.replace(tzinfo=timezone.utc), reverse=True)
+
+    now = datetime.now(timezone.utc)
+    week_ago = now - timedelta(days=7)
+    gem_7d, cla_7d, tok_poupados, fallbacks_7d = 0, 0, 0, 0
+    out_sessions = []
+
+    for s in sessions:
+        s["steps"].sort(key=lambda x: x["dt"] or datetime.min.replace(tzinfo=timezone.utc))
+        warnings = _detect_warnings(s["steps"])
+        end_dt = s["endDt"]
+        is_7d = bool(end_dt and end_dt >= week_ago)
+        if is_7d:
+            for st in s["steps"]:
+                if st["side"] == "gemini":
+                    gem_7d += 1
+                    tok_poupados += st["inTok"] + st["outTok"]
+                    if st["status"] == "fallback":
+                        fallbacks_7d += 1
+                else:
+                    cla_7d += 1
+        elif any(st["status"] == "fallback" for st in s["steps"]):
+            pass
+
+        clean_steps = []
+        for st in s["steps"]:
+            clean_steps.append({
+                "id": st["id"],
+                "ts": st["ts"],
+                "agent": st["agent"],
+                "side": st["side"],
+                "model": st["model"],
+                "durS": st["durS"],
+                "inTok": st["inTok"],
+                "outTok": st["outTok"],
+                "status": st["status"],
+                "ask": st["ask"],
+                "res": st["res"],
+            })
+        out_sessions.append({
+            "id": s["id"],
+            "sessionName": s["sessionName"],
+            "title": s["title"],
+            "ts": end_dt.isoformat().replace("+00:00", "Z") if end_dt else None,
+            "warnings": warnings,
+            "steps": clean_steps,
+        })
+
+    total_7d = gem_7d + cla_7d
+    return {
+        "projeto": target.name,
+        "pasta": str(target),
+        "placar": {
+            "geminiPct": round((gem_7d / total_7d) * 100) if total_7d else 0,
+            "claudePct": round((cla_7d / total_7d) * 100) if total_7d else 0,
+            "geminiSteps": gem_7d,
+            "claudeSteps": cla_7d,
+            "tokensPoupados": tok_poupados,
+            "demandas": len(out_sessions),
+            "fallbacks": fallbacks_7d,
+        },
+        "sessoes": out_sessions,
+    }
+
+
+def clean_old(days=30):
+    """Remove entries older than `days` ONLY from orquestrador-historico.jsonl (never touches Claude logs)."""
+    days = int(days)
+    if days < 1:
+        raise ValueError("dias deve ser >= 1")
+    hf = _history_file()
+    if not hf.exists():
+        return {"ok": True, "removidos": 0}
+    cutoff = datetime.now(timezone.utc) - timedelta(days=days)
+    kept, removed = [], 0
+    for ln in hf.read_text(encoding="utf-8", errors="replace").splitlines():
+        if not ln.strip():
+            continue
+        try:
+            e = json.loads(ln)
+            dt = _parse_ts(e.get("ts"))
+        except ValueError:
+            removed += 1
+            continue
+        if dt and dt < cutoff:
+            removed += 1
+        else:
+            kept.append(ln)
+    tmp = hf.with_suffix(".jsonl.tmp")
+    tmp.write_text("\n".join(kept) + ("\n" if kept else ""), encoding="utf-8")
+    tmp.replace(hf)
+    return {"ok": True, "removidos": removed}
+
+
+def test():
+    with tempfile.TemporaryDirectory() as tmp:
+        old = os.environ.get("ORQ_HOME")
+        os.environ["ORQ_HOME"] = tmp
+        real = (orq.CONFIG, orq.AGENTS, orq.HISTORY)
+        try:
+            h = Path(tmp)
+            orq.CONFIG = h / ".claude" / "orquestrador.json"
+            orq.AGENTS = h / ".claude" / "agents"
+            orq.HISTORY = h / ".claude" / "orquestrador-historico.jsonl"
+            orq.AGENTS.mkdir(parents=True)
+            (orq.AGENTS / "explorer.md").write_text("---\nname: explorer\nmodel: haiku\n---\n\nLe.\n", encoding="utf-8")
+            proj = h / "meu-proj"
+            proj.mkdir()
+            cfg = orq.load()
+            cfg["projetos"] = {str(proj): {"ligado": True}}
+            orq.save(cfg)
+
+            # Fake Claude session with native reviewer
+            cdir = h / ".claude" / "projects" / "meu-proj"
+            cdir.mkdir(parents=True)
+            now = datetime.now(timezone.utc)
+            lines = [
+                {"type": "user", "cwd": str(proj), "timestamp": (now - timedelta(minutes=5)).isoformat(), "message": {"role": "user", "content": "Criar tela de login"}},
+                {"type": "assistant", "cwd": str(proj), "timestamp": (now - timedelta(minutes=1)).isoformat(), "message": {"role": "assistant", "model": "sonnet", "usage": {"input_tokens": 5000, "output_tokens": 300}, "content": [{"type": "tool_use", "name": "Agent", "input": {"subagent_type": "test-runner", "description": "Rodar testes"}}]}},
+            ]
+            (cdir / "sess123.jsonl").write_text("\n".join(json.dumps(x) for x in lines), encoding="utf-8")
+
+            # Fake Gemini history: one error (triggers fallback) + one old entry
+            orq.HISTORY.write_text("\n".join([
+                json.dumps({"ts": (now - timedelta(minutes=2)).isoformat(), "projeto": str(proj), "agente": "test-runner", "modelo": "gemini-4-hydrogen-medium", "duracao_s": 12.0, "entrada": 10000, "saida": 200, "status": "erro", "pedido": "pytest", "resposta": "falhou"}),
+                json.dumps({"ts": (now - timedelta(days=45)).isoformat(), "projeto": str(proj), "agente": "explorer", "modelo": "gemini-4-hydrogen-low", "duracao_s": 20.0, "entrada": 5000, "saida": 100, "status": "ok", "pedido": "antigo", "resposta": "ok"}),
+            ]) + "\n", encoding="utf-8")
+
+            res = list_project(str(proj))
+            assert res["placar"]["fallbacks"] == 1
+            assert res["placar"]["tokensPoupados"] == 10200
+            assert any("Fallback" in w for s in res["sessoes"] for w in s["warnings"])
+
+            # Clean >30d
+            cl = clean_old(30)
+            assert cl["removidos"] == 1
+            print("ok")
+        finally:
+            orq.CONFIG, orq.AGENTS, orq.HISTORY = real
+            if old is None:
+                os.environ.pop("ORQ_HOME", None)
+            else:
+                os.environ["ORQ_HOME"] = old
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["test"]:
+        test()
+    else:
+        print("uso: python historico.py test")
