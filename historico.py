@@ -37,6 +37,17 @@ def _norm_path(p):
         return str(p).lower().rstrip("\\/")
 
 
+def _same_dir(a, b):
+    if not a or not b:
+        return False
+    if _norm_path(a) == _norm_path(b):
+        return True
+    try:
+        return os.path.samefile(a, b)
+    except OSError:
+        return False
+
+
 def _load_gemini_entries(folder_norm):
     hf = _history_file()
     if not hf.exists():
@@ -49,7 +60,7 @@ def _load_gemini_entries(folder_norm):
             e = json.loads(ln)
         except ValueError:
             continue
-        if _norm_path(e.get("projeto", "")) != folder_norm:
+        if not _same_dir(e.get("projeto", ""), folder_norm):
             continue
         dt = _parse_ts(e.get("ts"))
         out.append({
@@ -140,6 +151,7 @@ def _read_claude_session(jsonl_path, folder_norm):
     maestro_out = 0
     seen_msg_ids = set()
     seen_tool_ids = set()
+    orq_calls = []
     sub_totals = _load_subagent_totals(jsonl_path)
     try:
         raw_lines = jsonl_path.read_text(encoding="utf-8", errors="replace").splitlines()
@@ -213,6 +225,18 @@ def _read_claude_session(jsonl_path, folder_norm):
                 if not isinstance(part, dict) or part.get("type") != "tool_use":
                     continue
                 tname = part.get("name", "")
+                if tname == "Bash":
+                    tid = part.get("id")
+                    if tid and tid in seen_tool_ids:
+                        continue
+                    inp = part.get("input") or {}
+                    cmd = str(inp.get("command") or "")
+                    m_orq = re.search(r"orq\.py[\"']?\s+run\s+([a-zA-Z0-9_-]+)", cmd)
+                    if m_orq:
+                        if tid:
+                            seen_tool_ids.add(tid)
+                        orq_calls.append({"agent": m_orq.group(1), "cmd": cmd.lower(), "dt": dt, "used": False})
+                    continue
                 if tname not in ("Agent", "Task"):
                     continue
                 tid = part.get("id")
@@ -242,9 +266,7 @@ def _read_claude_session(jsonl_path, folder_norm):
                     "res": "Executado via agente nativo do Claude Code." + (" (tokens exatos do subagente)" if sub_stat else ""),
                 })
 
-    if cwd and _norm_path(cwd) != folder_norm:
-        return None
-    if not cwd:
+    if not cwd or not _same_dir(cwd, folder_norm):
         return None
     title = custom_title or fallback_title
     if not title and not steps:
@@ -260,6 +282,7 @@ def _read_claude_session(jsonl_path, folder_norm):
         "startDt": first_dt,
         "endDt": last_dt or first_dt,
         "maestro": maestro,
+        "orqCalls": orq_calls,
         "steps": steps,
     }
 
@@ -327,20 +350,36 @@ def list_project(folder, days=None):
     gemini_entries = _load_gemini_entries(folder_norm)
     sessions = _load_claude_sessions(folder_norm, days=days)
 
-    # Match Gemini entries into Claude sessions by time window (±10 min)
+    # Match Gemini entries ONLY to the exact session that executed the `orq.py run <agent>` Bash command
     unmatched = []
     for g in gemini_entries:
-        placed = False
-        if g["dt"]:
-            for s in sessions:
-                if s["startDt"] and s["endDt"]:
-                    lo = s["startDt"] - timedelta(minutes=10)
-                    hi = s["endDt"] + timedelta(minutes=10)
-                    if lo <= g["dt"] <= hi:
-                        s["steps"].append(g)
-                        placed = True
-                        break
-        if not placed:
+        best_sess = None
+        best_call = None
+        best_score = None
+        g_words = {w for w in re.findall(r"[a-z0-9_.-]{4,}", (g.get("ask") or "").lower())}
+        for s in sessions:
+            for call in s.get("orqCalls", []):
+                if call["used"] or call["agent"] != g["agent"]:
+                    continue
+                if g["dt"] and call["dt"]:
+                    # Log entry is written AFTER the command finishes; allow small clock skew and up to 15 min runtime
+                    diff = (g["dt"] - call["dt"]).total_seconds()
+                    if diff < -30 or diff > 900:
+                        continue
+                    dist = abs(diff)
+                else:
+                    dist = 999.0
+                c_words = {w for w in re.findall(r"[a-z0-9_.-]{4,}", call["cmd"])}
+                overlap = len(g_words & c_words)
+                score = (-overlap, dist)
+                if best_score is None or score < best_score:
+                    best_score = score
+                    best_sess = s
+                    best_call = call
+        if best_sess is not None and best_call is not None:
+            best_call["used"] = True
+            best_sess["steps"].append(g)
+        else:
             unmatched.append(g)
 
     if unmatched:
@@ -354,8 +393,8 @@ def list_project(folder, days=None):
             "steps": unmatched,
         })
 
-    # Keep only sessions that have agent steps (Gemini or Claude native)
-    sessions = [s for s in sessions if s["steps"]]
+    # Keep sessions that have agent steps OR a real main maestro session (so solo Claude tasks appear too!)
+    sessions = [s for s in sessions if s["steps"] or s.get("maestro")]
     sessions.sort(key=lambda s: s["endDt"] or datetime.min.replace(tzinfo=timezone.utc), reverse=True)
 
     now = datetime.now(timezone.utc)
@@ -558,7 +597,8 @@ def test():
             now = datetime.now(timezone.utc)
             lines = [
                 {"type": "user", "cwd": str(proj), "timestamp": (now - timedelta(minutes=5)).isoformat(), "message": {"role": "user", "content": "Criar tela de login"}},
-                {"type": "assistant", "cwd": str(proj), "timestamp": (now - timedelta(minutes=1)).isoformat(), "message": {"role": "assistant", "model": "sonnet", "usage": {"input_tokens": 5000, "output_tokens": 300}, "content": [{"type": "tool_use", "name": "Agent", "input": {"subagent_type": "test-runner", "description": "Rodar testes"}}]}},
+                {"type": "assistant", "cwd": str(proj), "timestamp": (now - timedelta(minutes=3)).isoformat(), "message": {"role": "assistant", "model": "sonnet", "usage": {"input_tokens": 100, "output_tokens": 50}, "content": [{"type": "tool_use", "id": "b1", "name": "Bash", "input": {"command": "python orq.py run test-runner pytest"}}]}},
+                {"type": "assistant", "cwd": str(proj), "timestamp": (now - timedelta(minutes=1)).isoformat(), "message": {"role": "assistant", "model": "sonnet", "usage": {"input_tokens": 5000, "output_tokens": 300}, "content": [{"type": "tool_use", "id": "a1", "name": "Agent", "input": {"subagent_type": "test-runner", "description": "Rodar testes"}}]}},
             ]
             (cdir / "sess123.jsonl").write_text("\n".join(json.dumps(x) for x in lines), encoding="utf-8")
 

@@ -1035,7 +1035,7 @@ section.view.cat-view.on { flex-direction: row; }
             <div class="row">
               <div>
                 <b style="font-size:14px">Uso das cotas</b>
-                <div class="hint" id="cota-hora">Antigravity atualiza ao abrir · Claude Code só no botão (~1 mil tokens do Haiku)</div>
+                <div class="hint" id="cota-hora">Antigravity e Claude Code atualizam ao abrir (0 tokens via OAuth · fallback Haiku)</div>
               </div>
               <button class="btn primary" id="medir" type="button">Medir agora</button>
             </div>
@@ -1554,7 +1554,7 @@ function renderCotas(dados,medidoEm){
     const d=new Date(medidoEm);
     const data=d.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'});
     const hora=d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
-    $('cota-hora').textContent=`Última medição: ${data} às ${hora} (Antigravity atualiza ao abrir; Claude Code só no botão)`;
+    $('cota-hora').textContent=`Última medição: ${data} às ${hora} (OAuth 0 tokens · fallback Haiku se expirado)`;
   }
 }
 
@@ -1583,13 +1583,19 @@ function carregarCotaLocal(){
 }
 async function atualizarAgyAuto(){
   try{
-    const novo=await api('/cota?so=agy');
-    const anterior=lerCotaLocal()?.dados?.grupos||[];
-    const mantidos=anterior.filter(g=>!String(g.id||'').startsWith('agy:'));
-    const combinado={grupos:[...mantidos,...(novo.grupos||[])]};
-    const reg=salvarCotaLocal(combinado);
+    const d=await api('/cota');
+    const reg=salvarCotaLocal(d);
     renderCotas(reg.dados,reg.medidoEm);
-  }catch(_){}
+  }catch(_){
+    try{
+      const novo=await api('/cota?so=agy');
+      const anterior=lerCotaLocal()?.dados?.grupos||[];
+      const mantidos=anterior.filter(g=>!String(g.id||'').startsWith('agy:'));
+      const combinado={grupos:[...mantidos,...(novo.grupos||[])]};
+      const reg=salvarCotaLocal(combinado);
+      renderCotas(reg.dados,reg.medidoEm);
+    }catch(__){}
+  }
 }
 async function medirTudo(){
   const b1=$('medir'),b2=$('pop-medir');
@@ -2212,9 +2218,11 @@ function renderHistorico(){
   sessoes.forEach(s=>{
     const gemTok=s.steps.filter(x=>x.side==='gemini').reduce((a,b)=>a+b.inTok+b.outTok,0);
     const hasFb=s.steps.some(x=>x.status==='fallback'||x.status==='erro');
-    const dots=el('span',{className:'hist-seq-dots'},...s.steps.slice(0,8).map(x=>el('i',{style:`background:var(--${x.side==='gemini'?'gemini':'claude'})`})));
+    const dots=s.steps.length
+      ?el('span',{className:'hist-seq-dots'},...s.steps.slice(0,8).map(x=>el('i',{style:`background:var(--${x.side==='gemini'?'gemini':'claude'})`})))
+      :(s.maestro?el('span',{className:'tag claude',style:'font-size:9.5px',textContent:'só maestro'}):'');
     const card=el('div',{className:`hist-sess${s.id===histSess?' sel':''}`});
-    card.onclick=()=>{histSess=s.id;histStep=s.steps[0]?.id||null;renderHistorico()};
+    card.onclick=()=>{histSess=s.id;histStep=s.steps[0]?.id||(s.maestro?'maestro:'+s.id:null);renderHistorico()};
     const top=el('div',{className:'row'},el('b',{style:'font-size:12px',textContent:s.title}));
     if(hasFb)top.append(el('span',{className:'tag bad',textContent:'fallback'}));
     else if(s.warnings?.length)top.append(el('span',{className:'tag oposto',textContent:'desvio'}));

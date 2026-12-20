@@ -215,9 +215,10 @@ def _render_local_block(root, regras_extras=""):
         LOCAL_START,
         "## maestro-orchestra",
         "- **Tarefas médias ou grandes** (2+ arquivos, feature/tela, bug sem causa óbvia, testes, revisão): chame a skill `/orquestrador` e siga a configuração do usuário (`fluxo`, `lado`, modelo e esforço de cada agente — seja dividindo entre Claude e Gemini ou usando apenas agentes Claude).",
-        "- **Economia de cota:** siga o `lado` e o `min_livre` da config; quando houver folga no Gemini, prefira delegar as etapas permitidas para poupar o Claude (`verifier` é sempre Claude).",
+        "- **Economia de cota:** siga o `lado` e o `min_livre` da config; quando houver folga no Gemini, prefira delegar as etapas permitidas para poupar o Claude (`verifier` é sempre Claude). Mesmo quando ficar só no Claude, delegue aos agentes nativos (`haiku`/`sonnet`) só as etapas necessárias — evite fazer tudo no modelo principal.",
         "- **Tarefas pequenas** (pergunta rápida ou ajuste simples em 1 arquivo): faça direto, sem orquestrador.",
         "- **Depois de delegar ao Gemini:** confira o `git diff` antes de concluir; se atingir o limite de `falhas`, a tarefa volta ao Claude.",
+        "- **Sessões:** não crie sessões filhas (\"nova sessão a partir desta\") sem pedido explícito do usuário — isso acorda sessões antigas em cascata e gasta muita cota.",
         f"- Stack detectada: {stack}",
         f"- Validação sugerida: {valid}",
     ]
@@ -337,11 +338,30 @@ def save(config):
             pass
 
 
+def _same_or_inside(here, root):
+    try:
+        if here.is_relative_to(root):
+            return True
+    except ValueError:
+        pass
+    try:
+        cur = here
+        while True:
+            if os.path.samefile(cur, root):
+                return True
+            if cur.parent == cur:
+                break
+            cur = cur.parent
+    except OSError:
+        pass
+    return False
+
+
 def effective(folder):
     """Global config with the overrides of the project that contains folder."""
     config = load()
     here = Path(folder or ".").resolve()
-    matches = [p for p in config["projetos"] if here.is_relative_to(Path(p).resolve())]
+    matches = [p for p in config["projetos"] if _same_or_inside(here, Path(p).resolve())]
     project = config["projetos"][max(matches, key=len)] if matches else {}
     config["gemini"] = {**config["gemini"], **project.get("gemini", {})}
     config["ligado"] = bool(matches) and project.get("ligado", True)
@@ -399,7 +419,11 @@ def _fetch_claude_oauth_group():
             return None
         req = urllib.request.Request(
             "https://api.anthropic.com/api/oauth/usage",
-            headers={"Authorization": f"Bearer {tok}", "anthropic-beta": "oauth-2025-04-20"},
+            headers={
+                "Authorization": f"Bearer {tok}",
+                "anthropic-beta": "oauth-2025-04-20",
+                "User-Agent": "claude-code/2.0",
+            },
         )
         with urllib.request.urlopen(req, timeout=15) as resp:
             return claude_oauth_group(json.loads(resp.read().decode("utf-8")))
