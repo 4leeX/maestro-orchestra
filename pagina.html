@@ -951,6 +951,10 @@ section.view.cat-view.on { flex-direction: row; }
           </div>
 
           <div class="hist-stats" id="hist-stats"></div>
+          <details class="proj-details" id="hist-models-wrap" style="margin-top:0" hidden>
+            <summary id="hist-models-sum">Resumo por modelo</summary>
+            <div id="hist-models" class="info-box" style="margin-top:6px"></div>
+          </details>
 
           <div class="add-bar">
             <input id="hist-search" type="text" placeholder="Buscar demanda ou sessão...">
@@ -2005,8 +2009,12 @@ $('cat-search').oninput=renderCatalogo;
 $('cat-native').onchange=renderCatalogo;
 
 /* Histórico */
-const HIST_FILTERS=[['all','Tudo'],['today','Hoje'],['7d','7 dias'],['err','Erro/fallback'],['gemini','Só Gemini'],['claude','Só Claude']];
-let histData=null,histFilter='all',histSess=null,histStep=null;
+const HIST_FILTERS=[['today','Hoje'],['7d','7 dias'],['all','Tudo'],['err','Erro/fallback'],['gemini','Só Gemini'],['claude','Só Claude']];
+let histData=null,histFilter='today',histSess=null,histStep=null,histDiasLoaded=1;
+
+function histDiasFor(f){
+  return f==='today'?1:(f==='7d'?7:null);
+}
 
 function syncHistProjSelect(){
   const pastas=Object.keys(cfg?.projetos||{});
@@ -2026,9 +2034,11 @@ async function carregarHistorico(){
     renderHistIns();
     return;
   }
+  const dias=histDiasFor(histFilter);
+  histDiasLoaded=dias;
   $('hist-sessions').replaceChildren(el('div',{className:'cat-empty',textContent:'Lendo sessões e logs…'}));
   try{
-    histData=await api('/historico',{pasta});
+    histData=await api('/historico',{pasta,dias});
     if(!histSess||!histData.sessoes.some(s=>s.id===histSess)){
       histSess=histData.sessoes[0]?.id||null;
       histStep=histData.sessoes[0]?.steps[0]?.id||null;
@@ -2050,38 +2060,6 @@ function fmtQuando(iso){
 }
 function renderHistorico(){
   if(!histData)return;
-  const pl=histData.placar||{};
-  const splitBar=el('div',{className:'hist-split-bar'},
-    el('span',{style:`width:${pl.geminiPct||0}%;background:var(--gemini);display:block;height:100%`}),
-    el('span',{style:`width:${pl.claudePct||0}%;background:var(--claude);display:block;height:100%`}));
-  $('hist-stats').replaceChildren(
-    el('div',{className:'hist-stat'},
-      el('div',{className:'hist-stat-lbl',textContent:'Divisão (7 dias)'}),
-      el('div',{className:'hist-stat-val'},
-        el('span',{style:'color:var(--gemini)',textContent:`${pl.geminiPct||0}% Gem`}),
-        ' · ',
-        el('span',{style:'color:var(--claude)',textContent:`${pl.claudePct||0}% Cla`})),
-      splitBar),
-    el('div',{className:'hist-stat'},
-      el('div',{className:'hist-stat-lbl',textContent:'Tokens poupados (7d)'}),
-      el('div',{className:'hist-stat-val',style:'color:var(--ok)',textContent:`~${fmtTok(pl.tokensPoupados||0)}`}),
-      el('div',{className:'hint',textContent:'rodaram no Gemini'})),
-    el('div',{className:'hist-stat'},
-      el('div',{className:'hist-stat-lbl',textContent:'Demandas'}),
-      el('div',{className:'hist-stat-val',textContent:String(pl.demandas||0)}),
-      el('div',{className:'hint',textContent:'sessões com agentes'})),
-    el('div',{className:'hist-stat'},
-      el('div',{className:'hist-stat-lbl',textContent:'Fallbacks (7d)'}),
-      el('div',{className:'hist-stat-val',style:'color:var(--warn)',textContent:String(pl.fallbacks||0)}),
-      el('div',{className:'hint',textContent:'voltou ao Claude'})));
-
-  const fb=$('hist-filters');fb.replaceChildren();
-  HIST_FILTERS.forEach(([id,lbl])=>{
-    const b=el('button',{type:'button',className:`pill-tab${histFilter===id?' on':''}`,textContent:lbl});
-    b.onclick=()=>{histFilter=id;renderHistorico()};
-    fb.append(b);
-  });
-
   const q=($('hist-search').value||'').trim().toLowerCase();
   const now=Date.now();
   const sessoes=(histData.sessoes||[]).filter(s=>{
@@ -2094,6 +2072,80 @@ function renderHistorico(){
     if(q&&!s.title.toLowerCase().includes(q)&&!s.sessionName.toLowerCase().includes(q))return false;
     return true;
   });
+
+  const periodLbl=histFilter==='today'?'Hoje':(histFilter==='7d'?'7 dias':(histFilter==='all'?'Tudo':'filtro'));
+  const allVis=sessoes.flatMap(s=>s.steps||[]);
+  const gSteps=allVis.filter(x=>x.side==='gemini');
+  const cSteps=allVis.filter(x=>x.side==='claude');
+  const totVis=gSteps.length+cSteps.length;
+  const gPct=totVis?Math.round((gSteps.length/totVis)*100):0;
+  const cPct=totVis?Math.round((cSteps.length/totVis)*100):0;
+  const tokPoup=gSteps.reduce((a,b)=>a+(b.inTok||0)+(b.outTok||0),0);
+  const fbs=gSteps.filter(x=>x.status==='fallback').length;
+  const splitBar=el('div',{className:'hist-split-bar'},
+    el('span',{style:`width:${gPct}%;background:var(--gemini);display:block;height:100%`}),
+    el('span',{style:`width:${cPct}%;background:var(--claude);display:block;height:100%`}));
+  $('hist-stats').replaceChildren(
+    el('div',{className:'hist-stat'},
+      el('div',{className:'hist-stat-lbl',textContent:`Divisão (${periodLbl})`}),
+      el('div',{className:'hist-stat-val'},
+        el('span',{style:'color:var(--gemini)',textContent:`${gPct}% Gem`}),
+        ' · ',
+        el('span',{style:'color:var(--claude)',textContent:`${cPct}% Cla`})),
+      splitBar),
+    el('div',{className:'hist-stat'},
+      el('div',{className:'hist-stat-lbl',textContent:`Tokens poupados (${periodLbl})`}),
+      el('div',{className:'hist-stat-val',style:'color:var(--ok)',textContent:`~${fmtTok(tokPoup)}`}),
+      el('div',{className:'hint',textContent:'rodaram no Gemini'})),
+    el('div',{className:'hist-stat'},
+      el('div',{className:'hist-stat-lbl',textContent:'Demandas'}),
+      el('div',{className:'hist-stat-val',textContent:String(sessoes.length)}),
+      el('div',{className:'hint',textContent:'sessões exibidas'})),
+    el('div',{className:'hist-stat'},
+      el('div',{className:'hist-stat-lbl',textContent:`Fallbacks (${periodLbl})`}),
+      el('div',{className:'hist-stat-val',style:'color:var(--warn)',textContent:String(fbs)}),
+      el('div',{className:'hint',textContent:'voltou ao Claude'})));
+
+  const fb=$('hist-filters');fb.replaceChildren();
+  HIST_FILTERS.forEach(([id,lbl])=>{
+    const b=el('button',{type:'button',className:`pill-tab${histFilter===id?' on':''}`,textContent:lbl});
+    b.onclick=()=>{
+      histFilter=id;
+      const need=histDiasFor(id);
+      if(need===null&&histDiasLoaded!==null||need!==null&&histDiasLoaded!==null&&need>histDiasLoaded){
+        carregarHistorico();
+      }else{
+        renderHistorico();
+      }
+    };
+    fb.append(b);
+  });
+
+  const allVisibleSteps=sessoes.flatMap(s=>s.steps||[]);
+  const byModel={};
+  for(const st of allVisibleSteps){
+    const key=st.model||st.side;
+    byModel[key]??={side:st.side,count:0,tok:0,dur:0};
+    byModel[key].count++;
+    byModel[key].tok+=(st.inTok||0)+(st.outTok||0);
+    byModel[key].dur+=(st.durS||0);
+  }
+  const mList=Object.entries(byModel).sort((a,b)=>(b[1].tok/b[1].count)-(a[1].tok/a[1].count));
+  const mw=$('hist-models-wrap');
+  if(mList.length){
+    mw.hidden=false;
+    $('hist-models-sum').textContent=`Resumo por modelo (${mList.length})`;
+    $('hist-models').replaceChildren(...mList.map(([mod,info])=>{
+      const media=Math.round(info.tok/info.count);
+      const alto=media>80000;
+      const durAvg=info.dur?` · ~${Math.round(info.dur/info.count)}s`:'';
+      return el('div',{className:'info-row'},
+        el('span',{className:'mono',style:`color:var(--${info.side==='gemini'?'gemini':'claude'})`,textContent:`${mod} (${info.count}×)`}),
+        el('b',{className:alto?'heavy':'',textContent:`média ~${fmtTok(media)} tok${durAvg}`}));
+    }));
+  }else{
+    mw.hidden=true;
+  }
 
   const sl=$('hist-sessions');sl.replaceChildren();
   if(!sessoes.length){
@@ -2133,16 +2185,20 @@ function renderHistorico(){
     if(i>0)ts.append(el('div',{className:'hist-conn'}));
     const card=el('div',{className:`hist-step ${st.side}${st.id===histStep?' sel':''}`});
     card.onclick=()=>{histStep=st.id;renderHistorico()};
-    const stTag=st.status==='ok'
+    const totTok=(st.inTok||0)+(st.outTok||0);
+    const gastoAlto=totTok>80000||(st.durS||0)>120;
+    const rightTags=el('div',{style:'display:flex;gap:4px;align-items:center'});
+    if(gastoAlto)rightTags.append(el('span',{className:'tag oposto',title:'Etapa acima de 80k tokens ou 2 min',textContent:'⚠ alto'}));
+    rightTags.append(st.status==='ok'
       ?el('span',{className:'tag auto',textContent:'ok'})
-      :el('span',{className:'tag bad',textContent:st.status==='fallback'?'voltou ao Claude':'erro'});
+      :el('span',{className:'tag bad',textContent:st.status==='fallback'?'voltou ao Claude':'erro'}));
     card.append(
       el('div',{className:'row'},
         el('div',{style:'display:flex;gap:6px;align-items:center'},
           el('b',{style:'font-size:12px',textContent:st.agent}),
           el('span',{className:'tag muted',textContent:st.side})),
-        stTag),
-      el('div',{className:'hint mono',style:'margin-top:4px',textContent:`${st.model}${st.durS?` · ${st.durS}s`:''} · ${fmtTok(st.inTok+st.outTok)} tok`}));
+        rightTags),
+      el('div',{className:'hint mono',style:'margin-top:4px',textContent:`${st.model}${st.durS?` · ${st.durS}s`:''} · ${fmtTok(totTok)} tok`}));
     ts.append(card);
   });
   renderHistIns();
@@ -2163,11 +2219,17 @@ function renderHistIns(){
   $('hist-ins-agent').textContent=st.agent;
   $('hist-ins-status').className=`tag ${st.status==='ok'?'auto':'bad'}`;
   $('hist-ins-status').textContent=st.status;
+  const copyBtn=el('button',{className:'btn sm',type:'button',textContent:'Copiar ID da sessão'});
+  copyBtn.onclick=async()=>{
+    try{await navigator.clipboard.writeText(cur.id);toastAviso('ID da sessão copiado ✔')}
+    catch(_){toastAviso('ID: '+cur.id)}
+  };
   body.replaceChildren(
     el('div',{className:'info-box'},
       el('div',{className:'info-row'},el('span',{textContent:'Modelo'}),el('b',{textContent:st.model})),
       st.durS?el('div',{className:'info-row'},el('span',{textContent:'Duração'}),el('b',{textContent:`${st.durS}s`})):'',
       el('div',{className:'info-row'},el('span',{textContent:'Entrada / saída'}),el('b',{textContent:`${fmtTok(st.inTok)} / ${fmtTok(st.outTok)}`}))),
+    copyBtn,
     el('div',{style:'display:flex;flex-direction:column;gap:4px'},
       el('span',{className:'kicker',textContent:'Pedido resumido'}),
       el('div',{className:'info-box',style:'color:var(--text)',textContent:st.ask||'—'})),

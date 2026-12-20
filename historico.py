@@ -71,7 +71,8 @@ def _load_gemini_entries(folder_norm):
 
 def _read_claude_session(jsonl_path, folder_norm):
     """Extract compact session summary & Agent(...) steps from a Claude Code JSONL log (read-only)."""
-    title = ""
+    custom_title = ""
+    fallback_title = ""
     cwd = ""
     first_dt = None
     last_dt = None
@@ -97,12 +98,21 @@ def _read_claude_session(jsonl_path, folder_norm):
             if last_dt is None or dt > last_dt:
                 last_dt = dt
 
+        otype = obj.get("type")
+        # Real session title saved by Claude Code (always wins over raw prompt text)
+        if otype == "custom-title" and obj.get("customTitle"):
+            custom_title = str(obj["customTitle"]).strip()[:120]
+            continue
+        if otype == "agent-name" and obj.get("agentName") and not custom_title:
+            custom_title = str(obj["agentName"]).strip()[:120]
+            continue
+
         msg = obj.get("message") or {}
-        role = msg.get("role") or obj.get("type")
+        role = msg.get("role") or otype
         content = msg.get("content")
 
-        # First real user prompt becomes the demand title
-        if not title and role == "user":
+        # Fallback: first real user prompt (skip system tags and interruption notices)
+        if not fallback_title and role == "user":
             txt = ""
             if isinstance(content, str):
                 txt = content
@@ -112,8 +122,8 @@ def _read_claude_session(jsonl_path, folder_norm):
                         txt = part.get("text", "")
                         break
             txt = re.sub(r"\s+", " ", txt).strip()
-            if txt and not txt.startswith("<"):
-                title = txt[:120]
+            if txt and not txt.startswith("<") and not txt.lower().startswith("[request interrupted"):
+                fallback_title = txt[:120]
 
         # Extract native Agent(...) / Task(...) tool calls
         if isinstance(content, list) and role == "assistant":
@@ -151,6 +161,7 @@ def _read_claude_session(jsonl_path, folder_norm):
         return None
     if not cwd:
         return None
+    title = custom_title or fallback_title
     if not title and not steps:
         return None
 
@@ -164,13 +175,20 @@ def _read_claude_session(jsonl_path, folder_norm):
     }
 
 
-def _load_claude_sessions(folder_norm, max_files=40):
+def _load_claude_sessions(folder_norm, max_files=40, days=None):
     base = _claude_projects_dir()
     if not base.is_dir():
         return []
+    cutoff_ts = (datetime.now(timezone.utc) - timedelta(days=days)).timestamp() if days else None
     candidates = sorted(base.rglob("*.jsonl"), key=lambda p: p.stat().st_mtime if p.exists() else 0, reverse=True)
     sessions = []
     for path in candidates:
+        if cutoff_ts is not None:
+            try:
+                if path.stat().st_mtime < cutoff_ts:
+                    break  # already sorted newest-first
+            except OSError:
+                continue
         # Skip subagent nested logs so we don't duplicate sessions
         if "subagents" in path.parts:
             continue
@@ -204,7 +222,7 @@ def _detect_warnings(steps):
     return warnings
 
 
-def list_project(folder):
+def list_project(folder, days=None):
     """Return merged sessions (Claude Code + Gemini orq.py) and weekly savings scoreboard."""
     cfg = orq.load()
     target = Path(folder).resolve()
@@ -213,7 +231,7 @@ def list_project(folder):
 
     folder_norm = _norm_path(target)
     gemini_entries = _load_gemini_entries(folder_norm)
-    sessions = _load_claude_sessions(folder_norm)
+    sessions = _load_claude_sessions(folder_norm, days=days)
 
     # Match Gemini entries into Claude sessions by time window (±10 min)
     unmatched = []
@@ -310,11 +328,16 @@ def list_project(folder):
 
 
 def last_used(max_claude_files=20):
-    """Most recent real execution per agent across Gemini log + recent Claude Code sessions (read-only)."""
+    """Most recent real execution per agent across Gemini log + recent Claude Code sessions of registered projects (read-only)."""
+    registered = {_norm_path(p) for p in orq.load().get("projetos", {})}
+    if not registered:
+        return {}
     latest = {}
 
     def _consider(agent, side, model, dt, ts, projeto):
-        if not agent or not dt:
+        if not agent or not dt or not projeto:
+            return
+        if _norm_path(projeto) not in registered:
             return
         prev = latest.get(agent)
         if prev is None or dt > prev["_dt"]:
