@@ -309,6 +309,83 @@ def list_project(folder):
     }
 
 
+def last_used(max_claude_files=20):
+    """Most recent real execution per agent across Gemini log + recent Claude Code sessions (read-only)."""
+    latest = {}
+
+    def _consider(agent, side, model, dt, ts, projeto):
+        if not agent or not dt:
+            return
+        prev = latest.get(agent)
+        if prev is None or dt > prev["_dt"]:
+            latest[agent] = {
+                "_dt": dt,
+                "side": side,
+                "model": str(model or side),
+                "ts": ts,
+                "projeto": Path(projeto).name if projeto else "",
+            }
+
+    # 1. Gemini history (global JSONL)
+    hf = _history_file()
+    if hf.exists():
+        for ln in hf.read_text(encoding="utf-8", errors="replace").splitlines():
+            if not ln.strip():
+                continue
+            try:
+                e = json.loads(ln)
+            except ValueError:
+                continue
+            if e.get("status") not in ("ok", "erro"):
+                continue
+            _consider(e.get("agente"), "gemini", e.get("modelo"), _parse_ts(e.get("ts")), e.get("ts"), e.get("projeto"))
+
+    # 2. Recent Claude Code sessions (read-only)
+    base = _claude_projects_dir()
+    if base.is_dir():
+        cands = sorted(base.rglob("*.jsonl"), key=lambda p: p.stat().st_mtime if p.exists() else 0, reverse=True)
+        seen = 0
+        for path in cands:
+            if "subagents" in path.parts:
+                continue
+            seen += 1
+            if seen > max_claude_files:
+                break
+            try:
+                raw_lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+            except OSError:
+                continue
+            cwd = ""
+            for ln in raw_lines:
+                if not ln.strip():
+                    continue
+                try:
+                    obj = json.loads(ln)
+                except ValueError:
+                    continue
+                if not cwd and obj.get("cwd"):
+                    cwd = str(obj["cwd"])
+                msg = obj.get("message") or {}
+                if msg.get("role") != "assistant":
+                    continue
+                content = msg.get("content")
+                if not isinstance(content, list):
+                    continue
+                dt = _parse_ts(obj.get("timestamp"))
+                fallback_model = str(msg.get("model") or "claude")
+                for part in content:
+                    if not isinstance(part, dict) or part.get("type") != "tool_use":
+                        continue
+                    if part.get("name") not in ("Agent", "Task"):
+                        continue
+                    inp = part.get("input") or {}
+                    sub = inp.get("subagent_type") or inp.get("agent")
+                    mod = inp.get("model") or fallback_model
+                    _consider(sub, "claude", mod, dt, obj.get("timestamp"), cwd)
+
+    return {k: {fk: fv for fk, fv in v.items() if fk != "_dt"} for k, v in latest.items()}
+
+
 def clean_old(days=30):
     """Remove entries older than `days` ONLY from orquestrador-historico.jsonl (never touches Claude logs)."""
     days = int(days)
@@ -376,6 +453,11 @@ def test():
             assert res["placar"]["fallbacks"] == 1
             assert res["placar"]["tokensPoupados"] == 10200
             assert any("Fallback" in w for s in res["sessoes"] for w in s["warnings"])
+
+            # Last used per agent
+            lu = last_used()
+            assert lu["test-runner"]["side"] == "claude"
+            assert lu["explorer"]["side"] == "gemini"
 
             # Clean >30d
             cl = clean_old(30)

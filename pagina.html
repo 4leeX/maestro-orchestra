@@ -326,7 +326,48 @@ section.view.flow-view.on { flex-direction: row; }
 .node-info { flex: 1; min-width: 0; }
 .node-top { display: flex; align-items: center; gap: 7px; }
 .node-top b { font-size: 12.5px; font-weight: 600; }
-.node-sub { font: 11px ui-monospace, "Cascadia Mono", Consolas, monospace; color: var(--muted); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.node-sub { font: 11px ui-monospace, "Cascadia Mono", Consolas, monospace; color: var(--muted); margin-top: 3px; display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.model-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  font-weight: 600;
+  font-size: 10.5px;
+}
+.model-pill.gemini {
+  color: var(--gemini);
+  background: color-mix(in srgb, var(--gemini) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--gemini) 40%, transparent);
+}
+.model-pill.claude {
+  color: var(--claude);
+  background: color-mix(in srgb, var(--claude) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--claude) 40%, transparent);
+}
+.pulse-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  position: relative;
+  flex-shrink: 0;
+}
+.pulse-dot.gemini { background: var(--gemini); }
+.pulse-dot.claude { background: var(--claude); }
+.pulse-dot::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: inherit;
+  animation: pulse-ring 1.8s ease-out infinite;
+}
+@keyframes pulse-ring {
+  0% { transform: scale(1); opacity: 0.75; }
+  70% { transform: scale(2.4); opacity: 0; }
+  100% { transform: scale(2.4); opacity: 0; }
+}
 .tag {
   font: 600 10px/1 ui-monospace, "Cascadia Mono", Consolas, monospace;
   padding: 3px 6px;
@@ -1042,7 +1083,7 @@ const INFO={
 const COR_GRUPO={claude:'var(--claude)',gemini:'var(--gemini)',outro:'var(--muted)'};
 const COTA_KEY='orquestrador_ultima_cota_v1';
 
-let cfg,modelos,fluxoState=[],sel='explorer',dragNome=null,tabAtual='fluxo';
+let cfg,modelos,fluxoState=[],sel='explorer',dragNome=null,tabAtual='fluxo',ultimosUsos={};
 
 const el=(tag,props={},...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e};
 const opcoes=(selEl,lista,valor)=>{selEl.replaceChildren(...lista.map(o=>{const[v,t]=Array.isArray(o)?o:[o,o];return new Option(t,v)}));selEl.value=valor??''};
@@ -1069,6 +1110,7 @@ function go(tab){
   if(tab==='agentes')renderAgentEditor();
   if(tab==='catalogo')carregarCatalogo();
   if(tab==='historico')carregarHistorico();
+  if(tab==='fluxo')carregarUltimosUsos();
 }
 document.querySelectorAll('.nav-btn').forEach(b=>b.onclick=()=>go(b.dataset.tab));
 
@@ -1188,12 +1230,30 @@ function projetos(){
 }
 
 /* Flow & Inspector */
-function subModel(nome){
+async function carregarUltimosUsos(){
+  try{
+    ultimosUsos=await api('/historico/ultimos');
+    if(tabAtual==='fluxo')renderFlow();
+  }catch(_){}
+}
+function buildNodeSub(nome){
   const a=cfg.agentes[nome];
   const cm=a?.modelo||'inherit';
-  if(nome==='verifier')return `${cm} · navegador`;
-  const gm=(cfg.gemini[nome]||'').replace(/^gemini-(4-)?/,'');
-  return gm?`${cm} · ${gm}`:cm;
+  const gm=nome==='verifier'?'':(cfg.gemini[nome]||'').replace(/^gemini-(4-)?/,'');
+  const last=ultimosUsos[nome];
+  const wrap=el('div',{className:'node-sub'});
+  const tip=last?`Último uso nos logs: ${last.model}${last.projeto?` (${last.projeto})`:''}${last.ts?` · ${fmtQuando(last.ts)}`:''}`:'';
+  const makePill=(side,txt)=>el('span',{className:`model-pill ${side}`,title:tip},el('i',{className:`pulse-dot ${side}`}),txt);
+
+  if(nome==='verifier'){
+    wrap.append(last?.side==='claude'?makePill('claude',cm):el('span',{textContent:cm}),el('span',{textContent:'·'}),el('span',{textContent:'navegador'}));
+    return wrap;
+  }
+  const claEl=last?.side==='claude'?makePill('claude',cm):el('span',{textContent:cm});
+  const gemTxt=last?.side==='gemini'?(last.model||'').replace(/^gemini-(4-)?/,''):gm;
+  const gemEl=last?.side==='gemini'?makePill('gemini',gemTxt||gm):el('span',{textContent:gm||'—'});
+  wrap.append(claEl,el('span',{textContent:'·'}),gemEl);
+  return wrap;
 }
 function makeNode(step,inFlow){
   const d=el('div',{className:`node${step.agente===sel?' sel':''}`,draggable:inFlow,tabIndex:0});
@@ -1204,7 +1264,7 @@ function makeNode(step,inFlow){
       el('div',{className:'node-top'},
         el('b',{textContent:step.agente}),
         el('span',{className:`tag ${step.lado}`,textContent:step.lado})),
-      el('div',{className:'node-sub',textContent:subModel(step.agente)})),
+      buildNodeSub(step.agente)),
     el('span',{className:'hint',textContent:'›'}));
   d.onclick=()=>{sel=step.agente;renderFlow()};
   d.ondragstart=e=>{dragNome=step.agente;e.dataTransfer.setData('text',step.agente)};
@@ -2143,6 +2203,7 @@ $('hist-clean').onclick=async()=>{
   renderFlow();
   renderAgentEditor();
   carregarCatalogo(true);
+  carregarUltimosUsos();
   carregarCotaLocal();
   atualizarAgyAuto();
 })();

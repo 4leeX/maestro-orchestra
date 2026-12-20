@@ -50,6 +50,8 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(200, orq.measure_all(incluir_claude=False))
         elif self.path == "/catalogo":
             self.reply(200, catalogo.list_all())
+        elif self.path == "/historico/ultimos":
+            self.reply(200, historico.last_used())
         else:
             self.reply(404, {})
 
