@@ -1,5 +1,5 @@
 """orq.py quota | config [--dir pasta] | run <agente> "<tarefa>" [--dir pasta] | test"""
-import json, os, re, subprocess, sys, tempfile, time
+import json, os, re, subprocess, sys, tempfile, time, urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -366,26 +366,72 @@ def _write_claude_cache(grupo):
         pass
 
 
+def _norm_util(val):
+    v = float(val or 0.0)
+    return max(0.0, min(1.0, v / 100.0 if v > 1 else v))
+
+
+def claude_oauth_group(body):
+    """Parse Anthropic OAuth /api/oauth/usage response (5h, weekly, Opus weekly) with 0 tokens."""
+    labels = (("five_hour", "5 horas"), ("seven_day", "Semanal"), ("seven_day_opus", "Opus semanal"))
+    janelas = []
+    for key, label in labels:
+        obj = body.get(key)
+        if isinstance(obj, dict) and obj.get("utilization") is not None:
+            janelas.append({
+                "janela": key,
+                "rotulo": label,
+                "usado": _norm_util(obj.get("utilization")),
+                "redefine": _iso_time(obj.get("resets_at")),
+            })
+    if not janelas:
+        raise ValueError("sem janelas OAuth")
+    return {"id": "claude-code", "nome": "Claude Code", "cor": "claude", "janelas": janelas}
+
+
+def _fetch_claude_oauth_group():
+    cred_path = HOME / ".claude" / ".credentials.json"
+    if not cred_path.exists():
+        return None
+    try:
+        tok = json.loads(cred_path.read_text(encoding="utf-8")).get("claudeAiOauth", {}).get("accessToken")
+        if not tok:
+            return None
+        req = urllib.request.Request(
+            "https://api.anthropic.com/api/oauth/usage",
+            headers={"Authorization": f"Bearer {tok}", "anthropic-beta": "oauth-2025-04-20"},
+        )
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            return claude_oauth_group(json.loads(resp.read().decode("utf-8")))
+    except Exception:
+        return None
+
+
 def measure_all(incluir_claude=True, usar_cache=True):
-    """All quota groups (optionally Claude Code with 3-min cache + live agy groups), with used fraction and reset times."""
+    """All quota groups (Claude via 0-token OAuth first, Haiku fallback with 3-min cache + live agy groups)."""
     grupos = []
     if incluir_claude:
         cached = _read_claude_cache() if usar_cache else None
         if cached is not None:
             grupos.append(cached)
         else:
-            # Claude Code (spends ~1k Haiku tokens; neutral cwd and no tools/settings keep it that small)
-            try:
-                out = call(
-                    ["claude", "-p", "OK", "--model", "haiku", "--output-format", "stream-json", "--verbose",
-                     "--setting-sources", "", "--strict-mcp-config", "--tools", "", "--system-prompt", "Reply OK.",
-                     "--no-session-persistence", "--disable-slash-commands"],
-                    cwd=tempfile.gettempdir(), timeout=120).stdout
-                g = claude_group(out)
-                _write_claude_cache(g)
-                grupos.append(g)
-            except Exception:
-                grupos.append({"id": "claude-code", "nome": "Claude Code", "cor": "claude", "janelas": None})
+            oauth_g = _fetch_claude_oauth_group()
+            if oauth_g is not None:
+                _write_claude_cache(oauth_g)
+                grupos.append(oauth_g)
+            else:
+                # Fallback: Claude Code CLI (spends ~1k Haiku tokens; neutral cwd and no tools/settings keep it that small)
+                try:
+                    out = call(
+                        ["claude", "-p", "OK", "--model", "haiku", "--output-format", "stream-json", "--verbose",
+                         "--setting-sources", "", "--strict-mcp-config", "--tools", "", "--system-prompt", "Reply OK.",
+                         "--no-session-persistence", "--disable-slash-commands"],
+                        cwd=tempfile.gettempdir(), timeout=120).stdout
+                    g = claude_group(out)
+                    _write_claude_cache(g)
+                    grupos.append(g)
+                except Exception:
+                    grupos.append({"id": "claude-code", "nome": "Claude Code", "cor": "claude", "janelas": None})
 
     # agy (free, returns Gemini Models, Claude and GPT models, and any future group)
     try:
@@ -499,6 +545,10 @@ def test():
     assert round(claude_free(json.dumps(event, separators=(",", ":"))), 2) == .1
     assert round(claude_windows(json.dumps(event, separators=(",", ":")))["5h"], 2) == .2
     assert claude_group(json.dumps(event, separators=(",", ":")))["janelas"][0]["redefine"].endswith("Z")
+    og = claude_oauth_group({"five_hour": {"utilization": 22.0, "resets_at": "2026-12-20T16:00:00Z"},
+                             "seven_day": {"utilization": 97.0, "resets_at": "2026-12-20T16:00:00Z"},
+                             "seven_day_opus": {"utilization": 45.0, "resets_at": "2026-12-20T16:00:00Z"}})
+    assert len(og["janelas"]) == 3 and round(og["janelas"][2]["usado"], 2) == 0.45 and og["janelas"][2]["rotulo"] == "Opus semanal"
     with tempfile.TemporaryDirectory() as tmp:
         global CONFIG, AGENTS, CLAUDE_QUOTA_CACHE
         real, CONFIG, AGENTS, CLAUDE_QUOTA_CACHE = (CONFIG, AGENTS, CLAUDE_QUOTA_CACHE), Path(tmp, "c.json"), Path(tmp), Path(tmp, "qc.json")

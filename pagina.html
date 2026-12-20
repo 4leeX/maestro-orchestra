@@ -2245,7 +2245,7 @@ function renderHistorico(){
           el('b',{style:'font-size:12px',textContent:'main · maestro'}),
           el('span',{className:'tag claude',textContent:cur.maestro.model})),
         el('span',{className:'tag claude',textContent:'maestro'})),
-      el('div',{className:'hint mono',style:'margin-top:4px',textContent:`sessão principal · ${fmtTok(mTok)} tok`}));
+      el('div',{className:'hint mono',style:'margin-top:4px',textContent:`sessão principal · ${fmtTok(mTok)} novos${cur.maestro.cacheTok?` (+${fmtTok(cur.maestro.cacheTok)} cache)`:''}`}));
     mBox.onclick=()=>{histStep=mId;renderHistorico()};
     ts.append(el('div',{className:'hist-rail-item'},el('span',{className:'hist-rail-dot maestro',textContent:'M'}),mBox));
   }
@@ -2265,7 +2265,7 @@ function renderHistorico(){
           el('b',{style:'font-size:12px',textContent:st.agent}),
           el('span',{className:`tag ${st.side}`,textContent:modShort})),
         rightTags),
-      el('div',{className:'hint mono',style:'margin-top:4px',textContent:`${st.durS?`${st.durS}s · `:''}${fmtTok(totTok)} tok`}));
+      el('div',{className:'hint mono',style:'margin-top:4px',textContent:`${st.durS?`${st.durS}s · `:''}${fmtTok(totTok)} tok${st.cacheTok?` (+${fmtTok(st.cacheTok)} cache)`:''}`}));
     box.onclick=()=>{histStep=st.id;renderHistorico()};
     ts.append(el('div',{className:'hist-rail-item'},el('span',{className:`hist-rail-dot ${dotCls}`,textContent:String(i+1)}),box));
   });
@@ -2284,8 +2284,9 @@ function renderHistIns(){
       el('div',{className:'hist-ins-grid'},
         el('div',{},el('div',{className:'hint',textContent:'Modelo'}),el('div',{className:'mono',style:'font-weight:600;margin-top:2px',textContent:m.model})),
         el('div',{},el('div',{className:'hint',textContent:'Papel'}),el('div',{className:'mono',style:'font-weight:600;margin-top:2px',textContent:'principal'})),
-        el('div',{},el('div',{className:'hint',textContent:'Entrada'}),el('div',{className:'mono',style:'font-weight:600;margin-top:2px',textContent:fmtTok(m.inTok)})),
-        el('div',{},el('div',{className:'hint',textContent:'Saída'}),el('div',{className:'mono',style:'font-weight:600;margin-top:2px',textContent:fmtTok(m.outTok)}))),
+        el('div',{},el('div',{className:'hint',textContent:'Entrada (novos)'}),el('div',{className:'mono',style:'font-weight:600;margin-top:2px',textContent:fmtTok(m.inTok)})),
+        el('div',{},el('div',{className:'hint',textContent:'Saída'}),el('div',{className:'mono',style:'font-weight:600;margin-top:2px',textContent:fmtTok(m.outTok)})),
+        m.cacheTok?el('div',{style:'grid-column:1/-1'},el('div',{className:'hint',textContent:'Cache lido (custa bem menos)'}),el('div',{className:'mono',style:'font-weight:600;margin-top:2px;color:var(--muted)',textContent:fmtTok(m.cacheTok)})):''),
       el('div',{className:'hist-ins-sec'},
         el('span',{className:'kicker',textContent:'Sobre'}),
         el('p',{className:'ins-desc',textContent:'Sessão principal do Claude Code (modelo escolhido na conversa). Não entra no placar % Gemini / % Claude dos agentes delegados.'})));
@@ -2308,8 +2309,9 @@ function renderHistIns(){
     el('div',{className:'hist-ins-grid'},
       el('div',{},el('div',{className:'hint',textContent:'Modelo'}),el('div',{className:'mono',style:'font-weight:600;margin-top:2px',textContent:st.model})),
       el('div',{},el('div',{className:'hint',textContent:'Duração'}),el('div',{className:'mono',style:'font-weight:600;margin-top:2px',textContent:st.durS?`${st.durS}s`:'—'})),
-      el('div',{},el('div',{className:'hint',textContent:'Entrada'}),el('div',{className:'mono',style:'font-weight:600;margin-top:2px',textContent:fmtTok(st.inTok)})),
-      el('div',{},el('div',{className:'hint',textContent:'Saída'}),el('div',{className:'mono',style:'font-weight:600;margin-top:2px',textContent:fmtTok(st.outTok)}))),
+      el('div',{},el('div',{className:'hint',textContent:'Entrada (novos)'}),el('div',{className:'mono',style:'font-weight:600;margin-top:2px',textContent:fmtTok(st.inTok)})),
+      el('div',{},el('div',{className:'hint',textContent:'Saída'}),el('div',{className:'mono',style:'font-weight:600;margin-top:2px',textContent:fmtTok(st.outTok)})),
+      st.cacheTok?el('div',{style:'grid-column:1/-1'},el('div',{className:'hint',textContent:'Cache lido (custa bem menos)'}),el('div',{className:'mono',style:'font-weight:600;margin-top:2px;color:var(--muted)',textContent:fmtTok(st.cacheTok)})):''),
     el('div',{className:'hist-ins-sec'},
       el('span',{className:'kicker',textContent:'Pedido'}),
       el('p',{style:'margin:0;font-size:12px;line-height:1.5',textContent:st.ask||'—'})),

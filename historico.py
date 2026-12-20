@@ -88,7 +88,7 @@ def _load_subagent_totals(session_jsonl):
                 pass
         if not tool_use_id:
             continue
-        in_tok = out_tok = 0
+        in_tok = out_tok = cache_tok = 0
         seen = set()
         mod = meta_model
         first_dt = last_dt = None
@@ -118,10 +118,11 @@ def _load_subagent_totals(session_jsonl):
                 if u and (mid is None or mid not in seen):
                     if mid is not None:
                         seen.add(mid)
-                    in_tok += int(u.get("input_tokens") or 0) + int(u.get("cache_read_input_tokens") or 0)
+                    in_tok += int(u.get("input_tokens") or 0)
+                    cache_tok += int(u.get("cache_read_input_tokens") or 0)
                     out_tok += int(u.get("output_tokens") or 0)
         dur_s = round((last_dt - first_dt).total_seconds(), 1) if (first_dt and last_dt) else 0.0
-        totals[tool_use_id] = {"model": mod, "inTok": in_tok, "outTok": out_tok, "durS": max(0.0, dur_s)}
+        totals[tool_use_id] = {"model": mod, "inTok": in_tok, "outTok": out_tok, "cacheTok": cache_tok, "durS": max(0.0, dur_s)}
     return totals
 
 
@@ -135,6 +136,7 @@ def _read_claude_session(jsonl_path, folder_norm):
     steps = []
     maestro_model = ""
     maestro_in = 0
+    maestro_cache = 0
     maestro_out = 0
     seen_msg_ids = set()
     seen_tool_ids = set()
@@ -196,13 +198,15 @@ def _read_claude_session(jsonl_path, folder_norm):
             if usage and (mid is None or mid not in seen_msg_ids):
                 if mid is not None:
                     seen_msg_ids.add(mid)
-                maestro_in += int(usage.get("input_tokens") or 0) + int(usage.get("cache_read_input_tokens") or 0)
+                maestro_in += int(usage.get("input_tokens") or 0)
+                maestro_cache += int(usage.get("cache_read_input_tokens") or 0)
                 maestro_out += int(usage.get("output_tokens") or 0)
 
         # Extract native Agent(...) / Task(...) tool calls
         if isinstance(content, list) and role == "assistant":
             usage = msg.get("usage") or {}
-            in_tok = int(usage.get("input_tokens") or 0) + int(usage.get("cache_read_input_tokens") or 0)
+            in_tok = int(usage.get("input_tokens") or 0)
+            cache_tok = int(usage.get("cache_read_input_tokens") or 0)
             out_tok = int(usage.get("output_tokens") or 0)
             model = str(msg.get("model") or "claude")
             for part in content:
@@ -232,6 +236,7 @@ def _read_claude_session(jsonl_path, folder_norm):
                     "durS": float((sub_stat or {}).get("durS") or 0.0),
                     "inTok": int((sub_stat or {}).get("inTok") if sub_stat else in_tok),
                     "outTok": int((sub_stat or {}).get("outTok") if sub_stat else out_tok),
+                    "cacheTok": int((sub_stat or {}).get("cacheTok") if sub_stat else cache_tok),
                     "status": "ok",
                     "ask": desc,
                     "res": "Executado via agente nativo do Claude Code." + (" (tokens exatos do subagente)" if sub_stat else ""),
@@ -246,8 +251,8 @@ def _read_claude_session(jsonl_path, folder_norm):
         return None
 
     maestro = None
-    if maestro_model and (maestro_in + maestro_out) > 0:
-        maestro = {"model": maestro_model, "inTok": maestro_in, "outTok": maestro_out}
+    if maestro_model and (maestro_in + maestro_out + maestro_cache) > 0:
+        maestro = {"model": maestro_model, "inTok": maestro_in, "outTok": maestro_out, "cacheTok": maestro_cache}
     return {
         "id": jsonl_path.stem,
         "sessionName": jsonl_path.stem[:18],
@@ -386,6 +391,7 @@ def list_project(folder, days=None):
                 "durS": st["durS"],
                 "inTok": st["inTok"],
                 "outTok": st["outTok"],
+                "cacheTok": int(st.get("cacheTok") or 0),
                 "status": st["status"],
                 "ask": st["ask"],
                 "res": st["res"],
