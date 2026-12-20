@@ -69,6 +69,62 @@ def _load_gemini_entries(folder_norm):
     return out
 
 
+def _load_subagent_totals(session_jsonl):
+    """Map toolUseId -> {model, inTok, outTok, durS} from <session>/subagents/*.jsonl (read-only)."""
+    sub_dir = session_jsonl.with_suffix("") / "subagents"
+    if not sub_dir.is_dir():
+        return {}
+    totals = {}
+    for p in sub_dir.glob("*.jsonl"):
+        meta_path = p.with_suffix(".meta.json")
+        tool_use_id = None
+        meta_model = ""
+        if meta_path.exists():
+            try:
+                meta = json.loads(meta_path.read_text(encoding="utf-8", errors="replace"))
+                tool_use_id = meta.get("toolUseId")
+                meta_model = str(meta.get("model") or "")
+            except (ValueError, OSError):
+                pass
+        if not tool_use_id:
+            continue
+        in_tok = out_tok = 0
+        seen = set()
+        mod = meta_model
+        first_dt = last_dt = None
+        try:
+            lines = p.read_text(encoding="utf-8", errors="replace").splitlines()
+        except OSError:
+            continue
+        for ln in lines:
+            if not ln.strip():
+                continue
+            try:
+                o = json.loads(ln)
+            except ValueError:
+                continue
+            dt = _parse_ts(o.get("timestamp"))
+            if dt:
+                if first_dt is None or dt < first_dt:
+                    first_dt = dt
+                if last_dt is None or dt > last_dt:
+                    last_dt = dt
+            m = o.get("message") or {}
+            if m.get("role") == "assistant":
+                if m.get("model"):
+                    mod = str(m["model"])
+                u = m.get("usage") or {}
+                mid = m.get("id") or o.get("uuid")
+                if u and (mid is None or mid not in seen):
+                    if mid is not None:
+                        seen.add(mid)
+                    in_tok += int(u.get("input_tokens") or 0) + int(u.get("cache_read_input_tokens") or 0)
+                    out_tok += int(u.get("output_tokens") or 0)
+        dur_s = round((last_dt - first_dt).total_seconds(), 1) if (first_dt and last_dt) else 0.0
+        totals[tool_use_id] = {"model": mod, "inTok": in_tok, "outTok": out_tok, "durS": max(0.0, dur_s)}
+    return totals
+
+
 def _read_claude_session(jsonl_path, folder_norm):
     """Extract compact session summary & Agent(...) steps from a Claude Code JSONL log (read-only)."""
     custom_title = ""
@@ -81,6 +137,8 @@ def _read_claude_session(jsonl_path, folder_norm):
     maestro_in = 0
     maestro_out = 0
     seen_msg_ids = set()
+    seen_tool_ids = set()
+    sub_totals = _load_subagent_totals(jsonl_path)
     try:
         raw_lines = jsonl_path.read_text(encoding="utf-8", errors="replace").splitlines()
     except OSError:
@@ -153,24 +211,30 @@ def _read_claude_session(jsonl_path, folder_norm):
                 tname = part.get("name", "")
                 if tname not in ("Agent", "Task"):
                     continue
+                tid = part.get("id")
+                if tid:
+                    if tid in seen_tool_ids:
+                        continue
+                    seen_tool_ids.add(tid)
                 inp = part.get("input") or {}
                 sub_type = inp.get("subagent_type") or inp.get("agent") or "agent"
                 desc = inp.get("description") or inp.get("prompt", "")
                 desc = re.sub(r"\s+", " ", str(desc)).strip()[:240]
                 m_override = inp.get("model") or model
+                sub_stat = sub_totals.get(part.get("id"))
                 steps.append({
                     "id": f"c-{jsonl_path.stem[:8]}-{len(steps)}",
                     "ts": obj.get("timestamp"),
                     "dt": dt,
                     "agent": sub_type,
                     "side": "claude",
-                    "model": str(m_override),
-                    "durS": 0.0,
-                    "inTok": in_tok,
-                    "outTok": out_tok,
+                    "model": str((sub_stat or {}).get("model") or m_override),
+                    "durS": float((sub_stat or {}).get("durS") or 0.0),
+                    "inTok": int((sub_stat or {}).get("inTok") if sub_stat else in_tok),
+                    "outTok": int((sub_stat or {}).get("outTok") if sub_stat else out_tok),
                     "status": "ok",
                     "ask": desc,
-                    "res": "Executado via agente nativo do Claude Code.",
+                    "res": "Executado via agente nativo do Claude Code." + (" (tokens exatos do subagente)" if sub_stat else ""),
                 })
 
     if cwd and _norm_path(cwd) != folder_norm:
@@ -200,7 +264,12 @@ def _load_claude_sessions(folder_norm, max_files=40, days=None):
     if not base.is_dir():
         return []
     cutoff_ts = (datetime.now(timezone.utc) - timedelta(days=days)).timestamp() if days else None
-    candidates = sorted(base.rglob("*.jsonl"), key=lambda p: p.stat().st_mtime if p.exists() else 0, reverse=True)
+    def _safe_mtime(p):
+        try:
+            return p.stat().st_mtime
+        except OSError:
+            return 0
+    candidates = sorted(base.rglob("*.jsonl"), key=_safe_mtime, reverse=True)
     sessions = []
     for path in candidates:
         if cutoff_ts is not None:
