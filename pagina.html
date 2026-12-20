@@ -293,6 +293,18 @@ section.view.flow-view.on { flex-direction: row; }
   background: var(--card);
 }
 .fim.chefe { background: var(--claude); border-color: var(--claude); color: #fff; }
+.maestro-flow {
+  border: 1.5px dashed color-mix(in srgb, var(--claude) 55%, transparent);
+  background: color-mix(in srgb, var(--claude) 7%, var(--card));
+  border-radius: 10px;
+  padding: 9px 12px;
+}
+.maestro-flow-sub { font-size: 11px; color: var(--muted); margin-top: 3px; padding-left: 26px; }
+.m-badge {
+  width: 18px; height: 18px; border-radius: 999px;
+  border: 1.5px solid var(--claude); color: var(--claude);
+  display: grid; place-items: center; font: 700 9.5px ui-monospace, monospace; flex-shrink: 0;
+}
 .conn { width: 1.5px; height: 20px; background: var(--line-strong); margin: 0 auto; position: relative; }
 .conn::after {
   content: "";
@@ -667,23 +679,41 @@ section.view.cat-view.on { flex-direction: row; }
   overflow: auto;
 }
 
-/* Histórico */
+/* Histórico v2 */
 .hist-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
 .hist-stat { border: 1px solid var(--line); border-radius: 10px; background: var(--card); padding: 10px 12px; }
 .hist-stat-lbl { font-size: 11px; color: var(--muted); }
 .hist-stat-val { font: 700 15px ui-monospace, Consolas, monospace; margin-top: 3px; }
 .hist-split-bar { height: 6px; border-radius: 99px; background: var(--track); overflow: hidden; display: flex; margin-top: 6px; }
-.hist-cols { display: grid; grid-template-columns: 1fr 1.15fr; gap: 12px; }
+.hist-cols { display: grid; grid-template-columns: 270px 1fr; gap: 14px; align-items: start; }
 @media (max-width: 820px) { .hist-cols { grid-template-columns: 1fr; } }
-.hist-sess { border: 1px solid var(--line); border-radius: 9px; background: var(--card); padding: 10px 11px; cursor: pointer; display: flex; flex-direction: column; gap: 5px; }
+.hist-sess { border: 1px solid var(--line); border-radius: 10px; background: var(--card); padding: 10px 12px; cursor: pointer; display: flex; flex-direction: column; gap: 5px; transition: border-color .12s, background .12s; }
 .hist-sess:hover { border-color: var(--line-strong); }
 .hist-sess.sel { border-color: var(--claude); background: color-mix(in srgb, var(--claude) 7%, var(--card)); }
-.hist-step { border: 1px solid var(--line); border-left: 3px solid var(--muted); border-radius: 9px; background: var(--card); padding: 9px 11px; cursor: pointer; }
+.hist-seq-dots { display: inline-flex; gap: 4px; align-items: center; }
+.hist-seq-dots i { width: 7px; height: 7px; border-radius: 999px; display: inline-block; }
+.hist-tl-card { border: 1px solid var(--line); border-radius: 12px; background: var(--card); padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
+.hist-tl-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.hist-rail-item { position: relative; padding-left: 26px; margin-bottom: 9px; }
+.hist-rail-item:last-child { margin-bottom: 0; }
+.hist-rail-item::before { content: ""; position: absolute; left: 8.5px; top: 24px; bottom: -10px; width: 1.5px; background: var(--line); }
+.hist-rail-item:last-child::before { display: none; }
+.hist-rail-dot {
+  position: absolute; left: 0; top: 11px; width: 18px; height: 18px; border-radius: 999px;
+  display: grid; place-items: center; font: 700 9.5px ui-monospace, monospace; color: #fff;
+}
+.hist-rail-dot.gemini { background: var(--gemini); }
+.hist-rail-dot.claude { background: var(--claude); }
+.hist-rail-dot.bad { background: var(--bad); }
+.hist-rail-dot.maestro { background: transparent; border: 1.5px solid var(--claude); color: var(--claude); }
+.hist-step { border: 1px solid var(--line); border-radius: 10px; background: var(--bg); padding: 9px 11px; cursor: pointer; transition: border-color .12s, box-shadow .12s; }
 .hist-step:hover { border-color: var(--line-strong); }
-.hist-step.sel { border-color: var(--gemini); box-shadow: 0 0 0 2px color-mix(in srgb, var(--gemini) 22%, transparent); }
-.hist-step.claude { border-left-color: var(--claude); }
-.hist-step.gemini { border-left-color: var(--gemini); }
-.hist-conn { width: 1.5px; height: 14px; background: var(--line-strong); margin-left: 18px; }
+.hist-step.sel { border-color: var(--gemini); box-shadow: 0 0 0 2px color-mix(in srgb, var(--gemini) 20%, transparent); }
+.hist-step.maestro-box { border-style: dashed; border-color: color-mix(in srgb, var(--claude) 48%, transparent); background: color-mix(in srgb, var(--claude) 5%, var(--bg)); }
+.hist-models-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(195px, 1fr)); gap: 7px; }
+.hist-model-chip { border-radius: 8px; background: var(--bg); border: 1px solid var(--line); padding: 7px 10px; display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 11.5px; }
+.hist-ins-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; font-size: 12px; }
+.hist-ins-sec { padding-top: 10px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 5px; }
 
 /* Responsive */
 @media (max-width: 960px) {
@@ -781,7 +811,17 @@ section.view.cat-view.on { flex-direction: row; }
           <div class="flow-col">
             <div class="fim">Você pede</div>
             <div class="conn"></div>
-            <div class="fim chefe">Claude comanda</div>
+            <div class="maestro-flow">
+              <div class="row">
+                <div style="display:flex;align-items:center;gap:8px">
+                  <span class="m-badge">M</span>
+                  <b style="font-size:12.5px">main · maestro</b>
+                  <span class="tag claude">Claude</span>
+                </div>
+                <span class="hint">comanda</span>
+              </div>
+              <div class="maestro-flow-sub">modelo da sua sessão aberta no Claude Code</div>
+            </div>
             <div class="conn"></div>
             <div id="fluxo"></div>
             <div class="conn"></div>
@@ -936,40 +976,39 @@ section.view.cat-view.on { flex-direction: row; }
         </aside>
       </section>
 
-      <!-- TAB: HISTÓRICO -->
+      <!-- TAB: HISTÓRICO v2 -->
       <section class="view cat-view" id="view-historico">
         <div class="cat-main">
           <div class="row">
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-              <span class="kicker">Projeto</span>
-              <select id="hist-proj" class="mono" style="min-width:190px"></select>
+              <select id="hist-proj" class="mono" style="min-width:170px"></select>
+              <div class="subtabs" id="hist-period-tabs"></div>
             </div>
-            <div style="display:flex;gap:6px">
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              <button class="btn sm" id="hist-models-btn" type="button">▾ Modelos</button>
               <button class="btn sm" id="hist-refresh" type="button">↻ Atualizar</button>
               <button class="btn sm danger" id="hist-clean" type="button">Limpar &gt;30d</button>
             </div>
           </div>
 
           <div class="hist-stats" id="hist-stats"></div>
-          <details class="proj-details" id="hist-models-wrap" style="margin-top:0" hidden>
-            <summary id="hist-models-sum">Resumo por modelo</summary>
-            <div id="hist-models" class="info-box" style="margin-top:6px"></div>
-          </details>
-
-          <div class="add-bar">
-            <input id="hist-search" type="text" placeholder="Buscar demanda ou sessão...">
+          <div class="card" id="hist-models-wrap" hidden style="padding:10px 12px">
+            <div class="hist-models-grid" id="hist-models"></div>
           </div>
-          <div class="pills" id="hist-filters"></div>
 
           <div class="hist-cols">
             <div style="display:flex;flex-direction:column;gap:8px">
-              <span class="kicker">Demandas / sessões</span>
+              <input id="hist-search" type="text" placeholder="Buscar sessão...">
+              <div class="pills" id="hist-filters"></div>
               <div id="hist-sessions" style="display:flex;flex-direction:column;gap:7px"></div>
             </div>
-            <div style="display:flex;flex-direction:column;gap:8px">
-              <div class="row">
-                <span class="kicker">Linha do tempo</span>
-                <span class="hint mono" id="hist-tl-sum"></span>
+            <div class="hist-tl-card" id="hist-tl-card">
+              <div class="hist-tl-head">
+                <div style="min-width:0">
+                  <b id="hist-tl-title" style="font-size:13.5px">—</b>
+                  <div class="hint mono" id="hist-tl-sum" style="margin-top:3px"></div>
+                </div>
+                <button class="btn sm" id="hist-tl-copy" type="button" hidden>Copiar ID</button>
               </div>
               <div id="hist-warnings" style="display:flex;flex-direction:column;gap:5px"></div>
               <div id="hist-steps"></div>
@@ -2008,14 +2047,19 @@ function renderCatIns(){
 $('cat-search').oninput=renderCatalogo;
 $('cat-native').onchange=renderCatalogo;
 
-/* Histórico */
-const HIST_FILTERS=[['today','Hoje'],['7d','7 dias'],['all','Tudo'],['err','Erro/fallback'],['gemini','Só Gemini'],['claude','Só Claude']];
-let histData=null,histFilter='today',histSess=null,histStep=null,histDiasLoaded=1;
+/* Histórico v2 */
+const HIST_PERIODS=[['today','Hoje'],['7d','7 dias'],['all','Tudo']];
+const HIST_SUB_FILTERS=[['all','Todos'],['gemini','Gemini'],['claude','Claude'],['err','Alertas']];
+let histData=null,histPeriod='today',histSub='all',histSess=null,histStep=null,histDiasLoaded=1,histModelsOpen=false;
 
-function histDiasFor(f){
-  return f==='today'?1:(f==='7d'?7:null);
+function histDiasFor(p){
+  return p==='today'?1:(p==='7d'?7:null);
 }
-
+$('hist-models-btn').onclick=()=>{
+  histModelsOpen=!histModelsOpen;
+  $('hist-models-wrap').hidden=!histModelsOpen;
+  $('hist-models-btn').textContent=histModelsOpen?'▴ Modelos':'▾ Modelos';
+};
 function syncHistProjSelect(){
   const pastas=Object.keys(cfg?.projetos||{});
   const selEl=$('hist-proj');
@@ -2028,13 +2072,17 @@ async function carregarHistorico(){
   if(!pasta){
     histData=null;
     $('hist-stats').replaceChildren();
+    $('hist-models-wrap').hidden=true;
     $('hist-sessions').replaceChildren(el('div',{className:'cat-empty',textContent:'Cadastre um projeto na aba Projetos para ver o histórico.'}));
     $('hist-steps').replaceChildren();
     $('hist-warnings').replaceChildren();
+    $('hist-tl-title').textContent='—';
+    $('hist-tl-sum').textContent='';
+    $('hist-tl-copy').hidden=true;
     renderHistIns();
     return;
   }
-  const dias=histDiasFor(histFilter);
+  const dias=histDiasFor(histPeriod);
   histDiasLoaded=dias;
   $('hist-sessions').replaceChildren(el('div',{className:'cat-empty',textContent:'Lendo sessões e logs…'}));
   try{
@@ -2060,20 +2108,42 @@ function fmtQuando(iso){
 }
 function renderHistorico(){
   if(!histData)return;
+  const pt=$('hist-period-tabs');pt.replaceChildren();
+  HIST_PERIODS.forEach(([id,lbl])=>{
+    const b=el('button',{type:'button',className:histPeriod===id?'on':'',textContent:lbl});
+    b.onclick=()=>{
+      histPeriod=id;
+      const need=histDiasFor(id);
+      if(need===null&&histDiasLoaded!==null||need!==null&&histDiasLoaded!==null&&need>histDiasLoaded){
+        carregarHistorico();
+      }else{
+        renderHistorico();
+      }
+    };
+    pt.append(b);
+  });
+
+  const fb=$('hist-filters');fb.replaceChildren();
+  HIST_SUB_FILTERS.forEach(([id,lbl])=>{
+    const b=el('button',{type:'button',className:`pill-tab${histSub===id?' on':''}`,textContent:lbl});
+    b.onclick=()=>{histSub=id;renderHistorico()};
+    fb.append(b);
+  });
+
   const q=($('hist-search').value||'').trim().toLowerCase();
   const now=Date.now();
   const sessoes=(histData.sessoes||[]).filter(s=>{
     const t=s.ts?new Date(s.ts).getTime():0;
-    if(histFilter==='today'&&(now-t)>86400000)return false;
-    if(histFilter==='7d'&&(now-t)>7*86400000)return false;
-    if(histFilter==='err'&&!s.steps.some(x=>x.status==='erro'||x.status==='fallback'))return false;
-    if(histFilter==='gemini'&&!s.steps.some(x=>x.side==='gemini'))return false;
-    if(histFilter==='claude'&&!s.steps.some(x=>x.side==='claude'))return false;
+    if(histPeriod==='today'&&(now-t)>86400000)return false;
+    if(histPeriod==='7d'&&(now-t)>7*86400000)return false;
+    if(histSub==='err'&&!s.steps.some(x=>x.status==='erro'||x.status==='fallback'||(x.inTok+x.outTok)>80000||(x.durS||0)>120))return false;
+    if(histSub==='gemini'&&!s.steps.some(x=>x.side==='gemini'))return false;
+    if(histSub==='claude'&&!s.steps.some(x=>x.side==='claude'))return false;
     if(q&&!s.title.toLowerCase().includes(q)&&!s.sessionName.toLowerCase().includes(q))return false;
     return true;
   });
 
-  const periodLbl=histFilter==='today'?'Hoje':(histFilter==='7d'?'7 dias':(histFilter==='all'?'Tudo':'filtro'));
+  const periodLbl=histPeriod==='today'?'Hoje':(histPeriod==='7d'?'7 dias':'Tudo');
   const allVis=sessoes.flatMap(s=>s.steps||[]);
   const gSteps=allVis.filter(x=>x.side==='gemini');
   const cSteps=allVis.filter(x=>x.side==='claude');
@@ -2082,6 +2152,7 @@ function renderHistorico(){
   const cPct=totVis?Math.round((cSteps.length/totVis)*100):0;
   const tokPoup=gSteps.reduce((a,b)=>a+(b.inTok||0)+(b.outTok||0),0);
   const fbs=gSteps.filter(x=>x.status==='fallback').length;
+  const altos=allVis.filter(x=>((x.inTok||0)+(x.outTok||0))>80000||(x.durS||0)>120).length;
   const splitBar=el('div',{className:'hist-split-bar'},
     el('span',{style:`width:${gPct}%;background:var(--gemini);display:block;height:100%`}),
     el('span',{style:`width:${cPct}%;background:var(--claude);display:block;height:100%`}));
@@ -2089,70 +2160,48 @@ function renderHistorico(){
     el('div',{className:'hist-stat'},
       el('div',{className:'hist-stat-lbl',textContent:`Divisão (${periodLbl})`}),
       el('div',{className:'hist-stat-val'},
-        el('span',{style:'color:var(--gemini)',textContent:`${gPct}% Gem`}),
-        ' · ',
-        el('span',{style:'color:var(--claude)',textContent:`${cPct}% Cla`})),
+        el('span',{style:'color:var(--gemini)',textContent:`${gPct}%`}),
+        el('span',{className:'hint',textContent:' / '}),
+        el('span',{style:'color:var(--claude)',textContent:`${cPct}%`})),
       splitBar),
     el('div',{className:'hist-stat'},
-      el('div',{className:'hist-stat-lbl',textContent:`Tokens poupados (${periodLbl})`}),
+      el('div',{className:'hist-stat-lbl',textContent:'Poupados no Gemini'}),
       el('div',{className:'hist-stat-val',style:'color:var(--ok)',textContent:`~${fmtTok(tokPoup)}`}),
-      el('div',{className:'hint',textContent:'rodaram no Gemini'})),
+      el('div',{className:'hint',textContent:'tokens fora do Claude'})),
     el('div',{className:'hist-stat'},
       el('div',{className:'hist-stat-lbl',textContent:'Demandas'}),
       el('div',{className:'hist-stat-val',textContent:String(sessoes.length)}),
       el('div',{className:'hint',textContent:'sessões exibidas'})),
     el('div',{className:'hist-stat'},
-      el('div',{className:'hist-stat-lbl',textContent:`Fallbacks (${periodLbl})`}),
-      el('div',{className:'hist-stat-val',style:'color:var(--warn)',textContent:String(fbs)}),
-      el('div',{className:'hint',textContent:'voltou ao Claude'})));
+      el('div',{className:'hist-stat-lbl',textContent:'Fallbacks / altos'}),
+      el('div',{className:'hist-stat-val',style:'color:var(--warn)',textContent:String(fbs+altos)}),
+      el('div',{className:'hint',textContent:`${fbs} fallback · ${altos} alto`})));
 
-  const fb=$('hist-filters');fb.replaceChildren();
-  HIST_FILTERS.forEach(([id,lbl])=>{
-    const b=el('button',{type:'button',className:`pill-tab${histFilter===id?' on':''}`,textContent:lbl});
-    b.onclick=()=>{
-      histFilter=id;
-      const need=histDiasFor(id);
-      if(need===null&&histDiasLoaded!==null||need!==null&&histDiasLoaded!==null&&need>histDiasLoaded){
-        carregarHistorico();
-      }else{
-        renderHistorico();
-      }
-    };
-    fb.append(b);
-  });
-
-  const allVisibleSteps=sessoes.flatMap(s=>s.steps||[]);
   const byModel={};
-  for(const st of allVisibleSteps){
-    const key=st.model||st.side;
-    byModel[key]??={side:st.side,count:0,tok:0,dur:0};
+  for(const st of allVis){
+    const key=(st.model||st.side).replace(/^gemini-(4-)?/,'');
+    byModel[key]??={side:st.side,count:0,tok:0};
     byModel[key].count++;
     byModel[key].tok+=(st.inTok||0)+(st.outTok||0);
-    byModel[key].dur+=(st.durS||0);
   }
   const mList=Object.entries(byModel).sort((a,b)=>(b[1].tok/b[1].count)-(a[1].tok/a[1].count));
-  const mw=$('hist-models-wrap');
-  if(mList.length){
-    mw.hidden=false;
-    $('hist-models-sum').textContent=`Resumo por modelo (${mList.length})`;
-    $('hist-models').replaceChildren(...mList.map(([mod,info])=>{
-      const media=Math.round(info.tok/info.count);
-      const alto=media>80000;
-      const durAvg=info.dur?` · ~${Math.round(info.dur/info.count)}s`:'';
-      return el('div',{className:'info-row'},
-        el('span',{className:'mono',style:`color:var(--${info.side==='gemini'?'gemini':'claude'})`,textContent:`${mod} (${info.count}×)`}),
-        el('b',{className:alto?'heavy':'',textContent:`média ~${fmtTok(media)} tok${durAvg}`}));
-    }));
-  }else{
-    mw.hidden=true;
-  }
+  $('hist-models').replaceChildren(...mList.map(([mod,info])=>{
+    const media=Math.round(info.tok/info.count);
+    const alto=media>80000;
+    return el('div',{className:'hist-model-chip'},
+      el('span',{className:'mono',style:`font-weight:600;color:var(--${info.side==='gemini'?'gemini':'claude'})`,textContent:`${mod} (${info.count}×)`}),
+      el('span',{className:'mono',style:`color:${alto?'var(--warn)':'var(--muted)'};font-weight:${alto?'700':'400'}`,textContent:`~${fmtTok(media)}${alto?' ⚠':''}`}));
+  }));
+  $('hist-models-wrap').hidden=!(histModelsOpen&&mList.length);
 
   const sl=$('hist-sessions');sl.replaceChildren();
   if(!sessoes.length){
-    sl.append(el('div',{className:'cat-empty',textContent:'Nenhuma demanda registrada com esse filtro ainda.'}));
+    sl.append(el('div',{className:'cat-empty',textContent:'Nenhuma demanda registrada com esse filtro.'}));
     $('hist-steps').replaceChildren();
     $('hist-warnings').replaceChildren();
+    $('hist-tl-title').textContent='—';
     $('hist-tl-sum').textContent='';
+    $('hist-tl-copy').hidden=true;
     renderHistIns();
     return;
   }
@@ -2163,50 +2212,86 @@ function renderHistorico(){
   sessoes.forEach(s=>{
     const gemTok=s.steps.filter(x=>x.side==='gemini').reduce((a,b)=>a+b.inTok+b.outTok,0);
     const hasFb=s.steps.some(x=>x.status==='fallback'||x.status==='erro');
+    const dots=el('span',{className:'hist-seq-dots'},...s.steps.slice(0,8).map(x=>el('i',{style:`background:var(--${x.side==='gemini'?'gemini':'claude'})`})));
     const card=el('div',{className:`hist-sess${s.id===histSess?' sel':''}`});
     card.onclick=()=>{histSess=s.id;histStep=s.steps[0]?.id||null;renderHistorico()};
     const top=el('div',{className:'row'},el('b',{style:'font-size:12px',textContent:s.title}));
     if(hasFb)top.append(el('span',{className:'tag bad',textContent:'fallback'}));
     else if(s.warnings?.length)top.append(el('span',{className:'tag oposto',textContent:'desvio'}));
-    const tags=el('div',{className:'cat-tags'});
-    if(gemTok)tags.append(el('span',{className:'tag auto',textContent:`~${fmtTok(gemTok)} tok no Gemini`}));
-    card.append(top,el('div',{className:'hint mono',textContent:`${fmtQuando(s.ts)} · ${s.steps.length} etapa${s.steps.length>1?'s':''}`}),tags);
+    card.append(
+      top,
+      el('div',{className:'row'},el('span',{className:'hint mono',textContent:fmtQuando(s.ts)}),dots),
+      gemTok?el('div',{className:'mono',style:'font-size:10.5px;color:var(--ok)',textContent:`~${fmtTok(gemTok)} tok no Gemini`}):'');
     sl.append(card);
   });
 
   const cur=sessoes.find(x=>x.id===histSess);
-  const gCnt=cur.steps.filter(x=>x.side==='gemini').length;
-  const cCnt=cur.steps.filter(x=>x.side==='claude').length;
-  $('hist-tl-sum').textContent=`${gCnt} Gemini · ${cCnt} Claude`;
+  $('hist-tl-title').textContent=cur.title;
+  $('hist-tl-sum').textContent=`${fmtQuando(cur.ts)} · ${cur.steps.length} etapa${cur.steps.length>1?'s':''} · ID ${cur.id.slice(0,8)}`;
+  $('hist-tl-copy').hidden=false;
+  $('hist-tl-copy').onclick=async()=>{
+    try{await navigator.clipboard.writeText(cur.id);toastAviso('ID da sessão copiado ✔')}
+    catch(_){toastAviso('ID: '+cur.id)}
+  };
   $('hist-warnings').replaceChildren(...(cur.warnings||[]).map(w=>el('div',{className:'info-box heavy',style:'padding:6px 9px;font-size:11px',textContent:'⚠ '+w})));
 
   const ts=$('hist-steps');ts.replaceChildren();
+  if(cur.maestro){
+    const mId='maestro:'+cur.id;
+    const mTok=(cur.maestro.inTok||0)+(cur.maestro.outTok||0);
+    const mBox=el('div',{className:`hist-step maestro-box${histStep===mId?' sel':''}`},
+      el('div',{className:'row'},
+        el('div',{style:'display:flex;gap:6px;align-items:center;flex-wrap:wrap'},
+          el('b',{style:'font-size:12px',textContent:'main · maestro'}),
+          el('span',{className:'tag claude',textContent:cur.maestro.model})),
+        el('span',{className:'tag claude',textContent:'maestro'})),
+      el('div',{className:'hint mono',style:'margin-top:4px',textContent:`sessão principal · ${fmtTok(mTok)} tok`}));
+    mBox.onclick=()=>{histStep=mId;renderHistorico()};
+    ts.append(el('div',{className:'hist-rail-item'},el('span',{className:'hist-rail-dot maestro',textContent:'M'}),mBox));
+  }
   cur.steps.forEach((st,i)=>{
-    if(i>0)ts.append(el('div',{className:'hist-conn'}));
-    const card=el('div',{className:`hist-step ${st.side}${st.id===histStep?' sel':''}`});
-    card.onclick=()=>{histStep=st.id;renderHistorico()};
     const totTok=(st.inTok||0)+(st.outTok||0);
     const gastoAlto=totTok>80000||(st.durS||0)>120;
+    const modShort=(st.model||st.side).replace(/^gemini-(4-)?/,'');
+    const dotCls=st.status==='ok'?st.side:'bad';
     const rightTags=el('div',{style:'display:flex;gap:4px;align-items:center'});
     if(gastoAlto)rightTags.append(el('span',{className:'tag oposto',title:'Etapa acima de 80k tokens ou 2 min',textContent:'⚠ alto'}));
     rightTags.append(st.status==='ok'
       ?el('span',{className:'tag auto',textContent:'ok'})
-      :el('span',{className:'tag bad',textContent:st.status==='fallback'?'voltou ao Claude':'erro'}));
-    card.append(
+      :el('span',{className:'tag bad',textContent:st.status==='fallback'?'fallback':'erro'}));
+    const box=el('div',{className:`hist-step${st.id===histStep?' sel':''}`},
       el('div',{className:'row'},
-        el('div',{style:'display:flex;gap:6px;align-items:center'},
+        el('div',{style:'display:flex;gap:6px;align-items:center;flex-wrap:wrap'},
           el('b',{style:'font-size:12px',textContent:st.agent}),
-          el('span',{className:'tag muted',textContent:st.side})),
+          el('span',{className:`tag ${st.side}`,textContent:modShort})),
         rightTags),
-      el('div',{className:'hint mono',style:'margin-top:4px',textContent:`${st.model}${st.durS?` · ${st.durS}s`:''} · ${fmtTok(totTok)} tok`}));
-    ts.append(card);
+      el('div',{className:'hint mono',style:'margin-top:4px',textContent:`${st.durS?`${st.durS}s · `:''}${fmtTok(totTok)} tok`}));
+    box.onclick=()=>{histStep=st.id;renderHistorico()};
+    ts.append(el('div',{className:'hist-rail-item'},el('span',{className:`hist-rail-dot ${dotCls}`,textContent:String(i+1)}),box));
   });
   renderHistIns();
 }
 function renderHistIns(){
   const cur=histData?.sessoes?.find(x=>x.id===histSess);
-  const st=cur?.steps?.find(x=>x.id===histStep)||cur?.steps?.[0];
   const body=$('hist-ins-body');
+  if(cur&&histStep==='maestro:'+cur.id&&cur.maestro){
+    const m=cur.maestro;
+    $('hist-ins-side').textContent=`CLAUDE · ${cur.sessionName}`;
+    $('hist-ins-agent').textContent='main · maestro';
+    $('hist-ins-status').className='tag claude';
+    $('hist-ins-status').textContent='maestro';
+    body.replaceChildren(
+      el('div',{className:'hist-ins-grid'},
+        el('div',{},el('div',{className:'hint',textContent:'Modelo'}),el('div',{className:'mono',style:'font-weight:600;margin-top:2px',textContent:m.model})),
+        el('div',{},el('div',{className:'hint',textContent:'Papel'}),el('div',{className:'mono',style:'font-weight:600;margin-top:2px',textContent:'principal'})),
+        el('div',{},el('div',{className:'hint',textContent:'Entrada'}),el('div',{className:'mono',style:'font-weight:600;margin-top:2px',textContent:fmtTok(m.inTok)})),
+        el('div',{},el('div',{className:'hint',textContent:'Saída'}),el('div',{className:'mono',style:'font-weight:600;margin-top:2px',textContent:fmtTok(m.outTok)}))),
+      el('div',{className:'hist-ins-sec'},
+        el('span',{className:'kicker',textContent:'Sobre'}),
+        el('p',{className:'ins-desc',textContent:'Sessão principal do Claude Code (modelo escolhido na conversa). Não entra no placar % Gemini / % Claude dos agentes delegados.'})));
+    return;
+  }
+  const st=cur?.steps?.find(x=>x.id===histStep)||cur?.steps?.[0];
   if(!st){
     $('hist-ins-side').textContent='Etapa';
     $('hist-ins-agent').textContent='—';
@@ -2219,23 +2304,18 @@ function renderHistIns(){
   $('hist-ins-agent').textContent=st.agent;
   $('hist-ins-status').className=`tag ${st.status==='ok'?'auto':'bad'}`;
   $('hist-ins-status').textContent=st.status;
-  const copyBtn=el('button',{className:'btn sm',type:'button',textContent:'Copiar ID da sessão'});
-  copyBtn.onclick=async()=>{
-    try{await navigator.clipboard.writeText(cur.id);toastAviso('ID da sessão copiado ✔')}
-    catch(_){toastAviso('ID: '+cur.id)}
-  };
   body.replaceChildren(
-    el('div',{className:'info-box'},
-      el('div',{className:'info-row'},el('span',{textContent:'Modelo'}),el('b',{textContent:st.model})),
-      st.durS?el('div',{className:'info-row'},el('span',{textContent:'Duração'}),el('b',{textContent:`${st.durS}s`})):'',
-      el('div',{className:'info-row'},el('span',{textContent:'Entrada / saída'}),el('b',{textContent:`${fmtTok(st.inTok)} / ${fmtTok(st.outTok)}`}))),
-    copyBtn,
-    el('div',{style:'display:flex;flex-direction:column;gap:4px'},
-      el('span',{className:'kicker',textContent:'Pedido resumido'}),
-      el('div',{className:'info-box',style:'color:var(--text)',textContent:st.ask||'—'})),
-    el('div',{style:'display:flex;flex-direction:column;gap:4px'},
-      el('span',{className:'kicker',textContent:'Resposta resumida'}),
-      el('div',{className:'info-box',textContent:st.res||'—'})));
+    el('div',{className:'hist-ins-grid'},
+      el('div',{},el('div',{className:'hint',textContent:'Modelo'}),el('div',{className:'mono',style:'font-weight:600;margin-top:2px',textContent:st.model})),
+      el('div',{},el('div',{className:'hint',textContent:'Duração'}),el('div',{className:'mono',style:'font-weight:600;margin-top:2px',textContent:st.durS?`${st.durS}s`:'—'})),
+      el('div',{},el('div',{className:'hint',textContent:'Entrada'}),el('div',{className:'mono',style:'font-weight:600;margin-top:2px',textContent:fmtTok(st.inTok)})),
+      el('div',{},el('div',{className:'hint',textContent:'Saída'}),el('div',{className:'mono',style:'font-weight:600;margin-top:2px',textContent:fmtTok(st.outTok)}))),
+    el('div',{className:'hist-ins-sec'},
+      el('span',{className:'kicker',textContent:'Pedido'}),
+      el('p',{style:'margin:0;font-size:12px;line-height:1.5',textContent:st.ask||'—'})),
+    el('div',{className:'hist-ins-sec'},
+      el('span',{className:'kicker',textContent:'Resposta'}),
+      el('p',{className:'ins-desc',textContent:st.res||'—'})));
 }
 $('hist-proj').onchange=()=>{histSess=null;histStep=null;carregarHistorico()};
 $('hist-refresh').onclick=carregarHistorico;

@@ -77,6 +77,10 @@ def _read_claude_session(jsonl_path, folder_norm):
     first_dt = None
     last_dt = None
     steps = []
+    maestro_model = ""
+    maestro_in = 0
+    maestro_out = 0
+    seen_msg_ids = set()
     try:
         raw_lines = jsonl_path.read_text(encoding="utf-8", errors="replace").splitlines()
     except OSError:
@@ -125,6 +129,18 @@ def _read_claude_session(jsonl_path, folder_norm):
             if txt and not txt.startswith("<") and not txt.lower().startswith("[request interrupted"):
                 fallback_title = txt[:120]
 
+        # Track main Claude Code session (maestro) model & tokens per unique assistant message
+        if role == "assistant":
+            usage = msg.get("usage") or {}
+            mid = msg.get("id") or obj.get("uuid")
+            if msg.get("model"):
+                maestro_model = str(msg["model"])
+            if usage and (mid is None or mid not in seen_msg_ids):
+                if mid is not None:
+                    seen_msg_ids.add(mid)
+                maestro_in += int(usage.get("input_tokens") or 0) + int(usage.get("cache_read_input_tokens") or 0)
+                maestro_out += int(usage.get("output_tokens") or 0)
+
         # Extract native Agent(...) / Task(...) tool calls
         if isinstance(content, list) and role == "assistant":
             usage = msg.get("usage") or {}
@@ -165,12 +181,16 @@ def _read_claude_session(jsonl_path, folder_norm):
     if not title and not steps:
         return None
 
+    maestro = None
+    if maestro_model and (maestro_in + maestro_out) > 0:
+        maestro = {"model": maestro_model, "inTok": maestro_in, "outTok": maestro_out}
     return {
         "id": jsonl_path.stem,
         "sessionName": jsonl_path.stem[:18],
         "title": title or f"Sessão {jsonl_path.stem[:8]}",
         "startDt": first_dt,
         "endDt": last_dt or first_dt,
+        "maestro": maestro,
         "steps": steps,
     }
 
@@ -306,6 +326,7 @@ def list_project(folder, days=None):
             "sessionName": s["sessionName"],
             "title": s["title"],
             "ts": end_dt.isoformat().replace("+00:00", "Z") if end_dt else None,
+            "maestro": s.get("maestro"),
             "warnings": warnings,
             "steps": clean_steps,
         })
