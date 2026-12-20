@@ -5,6 +5,7 @@ from pathlib import Path
 import catalogo
 import historico
 import orq
+import sessoes
 
 PORT = 8765
 TOKEN = secrets.token_urlsafe(16)
@@ -52,6 +53,15 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(200, catalogo.list_all())
         elif self.path == "/historico/ultimos":
             self.reply(200, historico.last_used())
+        elif self.path.startswith("/sessoes/agy"):
+            agy, agy_erro = sessoes.list_agy()
+            self.reply(200, {"antigravity": agy, "agy_erro": agy_erro})
+        elif self.path.startswith("/sessoes"):
+            from urllib.parse import parse_qs, urlparse
+            qs = parse_qs(urlparse(self.path).query)
+            dias = int(qs.get("dias", ["1"])[0] or "1")
+            limite = int(qs.get("limite", ["40"])[0] or "40")
+            self.reply(200, sessoes.list_all(dias=dias, limite=limite, incluir_agy=False))
         else:
             self.reply(404, {})
 
@@ -97,9 +107,37 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200, historico.list_project(data["pasta"], days=data.get("dias")))
             elif self.path == "/historico/limpar":
                 return self.reply(200, historico.clean_old(data.get("dias", 30)))
+            elif self.path == "/sessoes/config":
+                return self.reply(200, sessoes.save_config(data))
+            elif self.path == "/sessoes/meta":
+                return self.reply(200, sessoes.save_local_meta(data["origem"], data["id"], data.get("titulo"), data.get("grupo")))
+            elif self.path == "/sessoes/handoff":
+                return self.reply(200, sessoes.generate_handoff(data["origem"], data["id"], usar_gemini=bool(data.get("usar_gemini"))))
+            elif self.path == "/sessoes/abrir-nova":
+                return self.reply(200, sessoes.open_new_session(data["destino"], data["handoff"], pasta=pasta, titulo=data.get("titulo")))
+            elif self.path == "/sessoes/lixeira":
+                return self.reply(200, sessoes.trash_session(data["id"]))
+            elif self.path == "/sessoes/restaurar":
+                return self.reply(200, sessoes.restore_session(data["id"]))
+            elif self.path == "/sessoes/excluir":
+                return self.reply(200, sessoes.delete_permanent(data["id"]))
+            elif self.path == "/sessoes/pendente/dispensar":
+                return self.reply(200, sessoes.dismiss_pending(data["id"]))
+            elif self.path == "/sessoes/agy/atualizar":
+                return self.reply(200, sessoes.update_agy(
+                    data["id"],
+                    title=data.get("titulo"),
+                    archived=data.get("arquivada"),
+                    pinned=data.get("fixada"),
+                    starred=data.get("favorita"),
+                    tags=data.get("tags"),
+                    group_id=data.get("grupo"),
+                ))
+            elif self.path == "/sessoes/agy/deletar":
+                return self.reply(200, sessoes.delete_agy(data["id"]))
             else:
                 return self.reply(404, {"erro": "rota não encontrada"})
-        except (ValueError, KeyError, TypeError, AttributeError, OSError) as error:
+        except (ValueError, KeyError, TypeError, AttributeError, OSError, RuntimeError) as error:
             return self.reply(400, {"erro": str(error)})
 
     def log_message(self, *args):
@@ -107,6 +145,19 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
+    import threading, time
+
+    def _watch_sessions():
+        time.sleep(10)
+        while True:
+            try:
+                sessoes.check_auto_handoff()
+                intervalo = max(5, int(sessoes.get_config().get("intervalo_checagem_s", 15)))
+            except Exception:
+                intervalo = 15
+            time.sleep(intervalo)
+
+    threading.Thread(target=_watch_sessions, daemon=True).start()
     ThreadingHTTPServer.allow_reuse_address = False  # on Windows it would let two servers share the port
     server = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
     print(f"Tela em http://127.0.0.1:{PORT} (Ctrl+C fecha)")

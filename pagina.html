@@ -538,6 +538,37 @@ tr:last-child td { border-bottom: 0; }
 .q-legend .warn::before { background: var(--warn); }
 .q-legend .bad::before { background: var(--bad); }
 
+/* Sessões */
+.sess-grid { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(300px, 0.9fr); gap: 14px; align-items: start; }
+@media (max-width: 980px) { .sess-grid { grid-template-columns: 1fr; } }
+.sess-list { display: flex; flex-direction: column; gap: 10px; }
+.sess-card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px 13px; cursor: pointer; display: flex; flex-direction: column; gap: 8px; }
+.sess-card:hover { border-color: var(--line-strong); }
+.sess-card.sel { border-color: var(--gemini); box-shadow: 0 0 0 1px var(--gemini); }
+.sess-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.sess-badges { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.sess-title { font-size: 13px; font-weight: 600; color: var(--text); word-break: break-word; }
+.sess-banner { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 9px 12px; border-radius: 9px; border: 1px solid var(--line); background: var(--card); font-size: 12px; }
+.sess-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 6px; vertical-align: middle; }
+.sess-ins { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 12px; position: sticky; top: 52px; }
+.sess-stat-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.sess-stat { background: var(--bg); border: 1px solid var(--line); border-radius: 7px; padding: 8px; text-align: center; }
+.sess-stat b { display: block; font: 700 12px ui-monospace, Consolas, monospace; margin-top: 2px; }
+.sess-handoff { width: 100%; min-height: 150px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px; font: 11.5px/1.45 ui-monospace, "Cascadia Mono", Consolas, monospace; resize: vertical; }
+.sess-actions-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.sess-btn-claude { background: var(--claude); border-color: var(--claude); color: #fff; font-weight: 600; }
+.sess-btn-gemini { background: var(--gemini); border-color: var(--gemini); color: #fff; font-weight: 600; }
+.sess-pend { border-color: color-mix(in srgb, var(--warn) 55%, transparent); background: color-mix(in srgb, var(--warn) 8%, var(--card)); }
+.sess-subs { margin-top: 6px; padding-left: 12px; border-left: 2px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
+.sess-sub-card { background: var(--bg); border: 1px solid var(--line); border-radius: 7px; padding: 7px 9px; display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; }
+.sess-sub-card:hover { border-color: var(--line-strong); }
+.sess-sub-card.sel { border-color: var(--gemini); }
+.sess-sub-toggle { background: none; border: none; padding: 2px 0; color: var(--muted); font-size: 11.5px; cursor: pointer; text-align: left; }
+.sess-sub-toggle:hover { color: var(--text); }
+.sess-group { display: flex; flex-direction: column; gap: 8px; }
+.sess-group-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 2px; border-bottom: 1px solid var(--line); font-size: 12px; font-weight: 700; color: var(--subtle); cursor: pointer; user-select: none; }
+.sess-group-head:hover { color: var(--text); }
+
 .rule-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 12.5px; }
 .rule-row:last-child { border-bottom: 0; padding-bottom: 0; }
 .rule-row:first-child { padding-top: 0; }
@@ -777,6 +808,7 @@ section.view.cat-view.on { flex-direction: row; }
         <button class="nav-btn" data-tab="agentes" type="button">◈ <span>Agentes</span><span class="cnt">5</span></button>
         <button class="nav-btn" data-tab="catalogo" type="button">⬡ <span>Plugins e skills</span><span class="cnt" id="cnt-cat">0</span></button>
         <button class="nav-btn" data-tab="historico" type="button">◷ <span>Histórico</span></button>
+        <button class="nav-btn" data-tab="sessoes" type="button">▤ <span>Sessões</span><span class="cnt" id="cnt-sess">0</span></button>
         <button class="nav-btn" data-tab="cotas" type="button">◔ <span>Regras e cotas</span></button>
       </nav>
 
@@ -1064,11 +1096,93 @@ section.view.cat-view.on { flex-direction: row; }
         </div>
       </section>
 
+      <!-- TAB: SESSÕES -->
+      <section class="view" id="view-sessoes">
+        <div class="page" style="max-width:1240px">
+          <div class="card" style="padding:10px 12px">
+            <div class="sess-row">
+              <div class="pills" id="sess-filtros">
+                <button class="pill-tab on" data-origem="todas" type="button">Todas</button>
+                <button class="pill-tab" data-origem="claude" type="button">Claude Code</button>
+                <button class="pill-tab" data-origem="agy" type="button">Antigravity</button>
+                <button class="pill-tab" data-origem="lixeira" type="button">Lixeira</button>
+              </div>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                <select id="sess-dias" title="Período das sessões do Claude Code" style="font-size:12px;padding:5px 8px">
+                  <option value="1" selected>Hoje</option>
+                  <option value="7">Últimos 7 dias</option>
+                  <option value="30">Últimos 30 dias</option>
+                  <option value="0">Todas (até 80)</option>
+                </select>
+                <select id="sess-proj" style="font-size:12px;padding:5px 8px"></select>
+                <input id="sess-busca" type="text" placeholder="Buscar sessão..." style="font-size:12px;padding:5px 9px;width:180px">
+                <button class="btn sm" id="sess-refresh" type="button">↻ Atualizar</button>
+                <button class="btn sm" id="sess-cfg-btn" type="button">⚙ Regras</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="sess-banner" id="sess-banner">
+            <span id="sess-banner-txt">Carregando sessões...</span>
+            <span class="hint mono" id="sess-agy-msg"></span>
+          </div>
+
+          <div id="sess-pendentes" style="display:flex;flex-direction:column;gap:8px"></div>
+
+          <div class="sess-grid">
+            <div class="sess-list" id="sess-lista"></div>
+            <aside class="sess-ins" id="sess-detalhe">
+              <p class="hint" style="margin:0">Selecione uma sessão à esquerda para ver detalhes, gerar o handoff mínimo ou abrir uma nova sessão.</p>
+            </aside>
+          </div>
+        </div>
+      </section>
+
     </main>
   </div>
 </div>
 
-<!-- MODAL DE CONFIRMAÇÃO -->
+<!-- MODAL: REGRAS DE SESSÕES E AUTO-HANDOFF -->
+<div class="modal-bg" id="modal-sess-cfg" hidden>
+  <div class="modal" role="dialog" aria-modal="true" style="width:min(480px,100%)">
+    <h3>Regras de Sessões e Auto-Handoff</h3>
+    <p>Configure os limites de alerta e quando abrir automaticamente uma nova sessão com handoff mínimo.</p>
+    <div style="display:flex;flex-direction:column;gap:10px;margin-top:10px">
+      <label class="inline" style="padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg)">
+        <input id="sc-auto" type="checkbox">
+        <span><b>Abrir nova sessão automaticamente</b> quando o contexto passar do limite</span>
+      </label>
+      <div class="grid-2">
+        <label class="field">Janela de contexto (tokens)<input id="sc-janela" type="number" step="50000" min="10000" class="mono"></label>
+        <label class="field">Checar a cada (seg)<input id="sc-intervalo" type="number" min="5" max="300" class="mono"></label>
+      </div>
+      <div class="grid-2">
+        <label class="field">Alerta amarelo (tokens)<input id="sc-amarelo" type="number" step="10000" class="mono"></label>
+        <label class="field">Alerta vermelho (tokens)<input id="sc-vermelho" type="number" step="10000" class="mono"></label>
+      </div>
+      <div class="grid-2">
+        <label class="field">Limite auto-handoff (tokens)<input id="sc-auto-lim" type="number" step="10000" class="mono"></label>
+        <label class="field">Destino automático
+          <select id="sc-dest">
+            <option value="claude">Claude Code</option>
+            <option value="antigravity">Antigravity</option>
+            <option value="perguntar">Perguntar antes</option>
+          </select>
+        </label>
+      </div>
+      <label class="field">Máx. chars do handoff<input id="sc-max-chars" type="number" step="100" min="200" max="12000" class="mono"></label>
+      <label class="field">Modelo Gemini para resumir handoff
+        <select id="sc-modelo" class="mono"></select>
+      </label>
+    </div>
+    <div class="modal-actions">
+      <button class="btn" id="sc-cancel" type="button">Cancelar</button>
+      <button class="btn primary" id="sc-save" type="button">Salvar regras</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: CONFIRMAÇÃO -->
 <div class="modal-bg" id="modal-bg" hidden>
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
     <h3 id="modal-title">Confirmar ação</h3>
@@ -1147,13 +1261,14 @@ function clearDirty(){
 
 function go(tab){
   tabAtual=tab;
-  const labels={cotas:'regras e cotas',catalogo:'plugins e skills',historico:'histórico'};
+  const labels={cotas:'regras e cotas',catalogo:'plugins e skills',historico:'histórico',sessoes:'sessões'};
   $('crumb').textContent=labels[tab]||tab;
   document.querySelectorAll('.nav-btn').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));
   document.querySelectorAll('section.view').forEach(s=>s.classList.toggle('on',s.id==='view-'+tab));
   if(tab==='agentes')renderAgentEditor();
   if(tab==='catalogo')carregarCatalogo();
   if(tab==='historico')carregarHistorico();
+  if(tab==='sessoes')carregarSessoes();
   if(tab==='fluxo')carregarUltimosUsos();
 }
 document.querySelectorAll('.nav-btn').forEach(b=>b.onclick=()=>go(b.dataset.tab));
@@ -2339,6 +2454,469 @@ $('hist-clean').onclick=async()=>{
   }catch(e){
     toastAviso(e.message,true);
   }
+};
+
+/* Sessões */
+let sessData={claude:[],antigravity:[],lixeira:[],pendentes:[],config:null,agy_erro:null};
+let sessOrigem='todas';
+let sessSelKey=null;
+let sessHandoffCache={};
+let sessReqSeq=0;
+let sessExpanded=new Set();
+let sessCollapsedGroups=new Set();
+
+function sessKey(s){return `${s.origem}:${s.id}`}
+function sessFmtTok(n){
+  if(n==null)return '—';
+  if(n>=1000000)return `${(n/1000000).toFixed(1).replace('.',',')}M`;
+  if(n>=1000)return `${Math.round(n/1000)}k`;
+  return String(n);
+}
+function sessFmtDt(iso){
+  if(!iso)return '—';
+  const d=new Date(iso);
+  if(Number.isNaN(d.getTime()))return iso;
+  return d.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'})+' '+d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+}
+function sessNivelInfo(s){
+  if(s.origem==='agy')return {cls:'auto',txt:'Antigravity',bar:'var(--gemini)'};
+  if(s.nivel==='bad')return {cls:'bad',txt:'Crítico — pronto p/ handoff',bar:'var(--bad)'};
+  if(s.nivel==='warn')return {cls:'warn',txt:'Atenção',bar:'var(--warn)'};
+  return {cls:'ok',txt:'Saudável',bar:'var(--ok)'};
+}
+
+function sessAtualizarHeader(){
+  const total=(sessData.claude?.length||0)+(sessData.antigravity?.length||0);
+  $('cnt-sess').textContent=total;
+  const projs=Array.from(new Set([...(sessData.claude||[]),...(sessData.antigravity||[])].map(s=>s.projeto).filter(Boolean))).sort();
+  const curProj=$('sess-proj').value||'todos';
+  opcoes($('sess-proj'),[['todos','Todos os projetos'],...projs.map(p=>[p,p])],curProj);
+  const c=sessData.config||{};
+  const dotColor=c.auto_handoff_ativo?'var(--ok)':'var(--muted)';
+  const destTxt=c.auto_handoff_destino==='antigravity'?'Antigravity':c.auto_handoff_destino==='perguntar'?'Perguntar antes':'Claude Code';
+  $('sess-banner-txt').innerHTML=`<span class="sess-dot" style="background:${dotColor}"></span>Auto-handoff <b>${c.auto_handoff_ativo?'ativo':'desligado'}</b> · dispara em <span class="mono"><b>${sessFmtTok(c.auto_handoff_limite_tokens)}</b></span> tokens · destino: <b>${destTxt}</b>`;
+}
+
+async function carregarSessoes(){
+  const seq=++sessReqSeq;
+  const dias=Number($('sess-dias')?.value ?? 1);
+  const limite=dias===0?80:40;
+  $('sess-banner-txt').textContent='Carregando sessões recentes...';
+  $('sess-agy-msg').textContent='Antigravity: consultando...';
+
+  // Carrega Claude Code (rápido, filtrado por data) sem travar a interface
+  const pClaude=api(`/sessoes?dias=${dias}&limite=${limite}`).then(r=>{
+    if(seq!==sessReqSeq)return;
+    sessData={...sessData,...r,antigravity:sessData.antigravity||[],agy_erro:sessData.agy_erro};
+    sessAtualizarHeader();
+    renderSessPendentes();
+    renderSessoes();
+    renderSessDetalhe();
+  }).catch(e=>{
+    if(seq!==sessReqSeq)return;
+    $('sess-banner-txt').textContent='Erro ao carregar sessões: '+e.message;
+  });
+
+  // Carrega Antigravity em paralelo (não bloqueia as sessões do Claude)
+  const pAgy=api('/sessoes/agy').then(r=>{
+    if(seq!==sessReqSeq)return;
+    sessData.antigravity=r.antigravity||[];
+    sessData.agy_erro=r.agy_erro||null;
+    $('sess-agy-msg').textContent=sessData.agy_erro?`Antigravity offline`:`Antigravity: ${sessData.antigravity.length} conversa(s)`;
+    sessAtualizarHeader();
+    renderSessoes();
+  }).catch(()=>{
+    if(seq!==sessReqSeq)return;
+    $('sess-agy-msg').textContent='Antigravity offline';
+  });
+
+  await Promise.allSettled([pClaude,pAgy]);
+}
+
+function renderSessPendentes(){
+  const list=sessData.pendentes||[];
+  const box=$('sess-pendentes');
+  if(!list.length){box.replaceChildren();return;}
+  box.replaceChildren(...list.map(p=>{
+    const card=el('div',{className:'card sess-pend',style:'padding:10px 12px'});
+    const bClaude=el('button',{className:'btn sm sess-btn-claude',textContent:'Abrir no Claude'});
+    bClaude.onclick=async()=>{
+      try{
+        await api('/sessoes/abrir-nova',{destino:'claude',handoff:p.handoff,pasta:p.pasta,titulo:p.titulo});
+        await api('/sessoes/pendente/dispensar',{id:p.id});
+        toastAviso('Nova sessão aberta no Claude Code ✔');
+        carregarSessoes();
+      }catch(e){toastAviso(e.message,true)}
+    };
+    const bAgy=el('button',{className:'btn sm sess-btn-gemini',textContent:'Abrir no Antigravity'});
+    bAgy.onclick=async()=>{
+      try{
+        await api('/sessoes/abrir-nova',{destino:'antigravity',handoff:p.handoff,titulo:`Cont: ${p.titulo}`});
+        await api('/sessoes/pendente/dispensar',{id:p.id});
+        toastAviso('Nova conversa criada no Antigravity ✔');
+        carregarSessoes();
+      }catch(e){toastAviso(e.message,true)}
+    };
+    const bDisp=el('button',{className:'btn sm',textContent:'Dispensar'});
+    bDisp.onclick=async()=>{await api('/sessoes/pendente/dispensar',{id:p.id});carregarSessoes()};
+    card.append(el('div',{className:'sess-row'},
+      el('div',{},el('b',{textContent:'⚠ Handoff pendente: '}),el('span',{textContent:`${p.titulo} (${sessFmtTok(p.tokens)} tokens)`})),
+      el('div',{style:'display:flex;gap:6px;flex-wrap:wrap'},bClaude,bAgy,bDisp)));
+    return card;
+  }));
+}
+
+function sessFiltradas(){
+  const proj=$('sess-proj').value||'todos';
+  const q=($('sess-busca').value||'').trim().toLowerCase();
+  const base=sessOrigem==='lixeira'
+    ?(sessData.lixeira||[])
+    :[...(sessData.claude||[]),...(sessData.antigravity||[])];
+  return base.filter(s=>{
+    if(sessOrigem==='claude'&&s.origem!=='claude')return false;
+    if(sessOrigem==='agy'&&s.origem!=='agy')return false;
+    if(sessOrigem!=='lixeira'&&proj!=='todos'&&s.projeto!==proj)return false;
+    if(q&&!`${s.titulo} ${s.projeto} ${s.grupo||''}`.toLowerCase().includes(q))return false;
+    return true;
+  });
+}
+
+function renderSubsessoes(subs, janelaDefault){
+  if(!subs||!subs.length)return null;
+  const box=el('div',{className:'sess-subs'});
+  for(const sub of subs){
+    const subKey=`claude:${sub.id}`;
+    const info=sessNivelInfo(sub);
+    const jan=Number(sub.janela_contexto||janelaDefault||400000);
+    const ctx=Number(sub.contexto_atual??sub.tokens??0);
+    const pct=sub.pct_contexto!=null?sub.pct_contexto:Math.min(100,Math.round((ctx/Math.max(1,jan))*100));
+    const item=el('div',{className:'sess-sub-card'+(subKey===sessSelKey?' sel':'')});
+    item.append(
+      el('div',{className:'sess-row'},
+        el('div',{className:'sess-badges'},
+          el('span',{className:'tag claude',style:'font-size:10px;padding:1px 6px',textContent:sub.agente||'sub'}),
+          sub.modelo?el('span',{className:'hint mono',style:'font-size:10.5px',textContent:sub.modelo}):''),
+        el('span',{className:'hint mono',style:'font-size:10.5px',textContent:sessFmtDt(sub.atualizado)})),
+      el('div',{style:'font-weight:600;color:var(--text)',textContent:sub.titulo||sub.id}),
+      el('div',{className:'sess-row',style:'font-size:11px'},
+        el('span',{style:`color:${info.bar};font-weight:600`,textContent:`${pct}% · ${sessFmtTok(ctx)} / ${sessFmtTok(jan)}`}),
+        el('span',{className:'hint mono',textContent:`acum ${sessFmtTok(sub.tokens_acumulados)}`})),
+      el('div',{className:'bar',style:'height:4px'},el('span',{style:`width:${pct}%;background:${info.bar}`})));
+    item.onclick=ev=>{ev.stopPropagation();sessSelKey=subKey;renderSessoes();renderSessDetalhe()};
+    const nested=renderSubsessoes(sub.subsessoes,jan);
+    if(nested)item.append(nested);
+    box.append(item);
+  }
+  return box;
+}
+
+function _renderSessCard(s, janDef){
+  const key=sessKey(s);
+  const info=sessNivelInfo(s);
+  const card=el('div',{className:'sess-card'+(key===sessSelKey?' sel':'')});
+  const badges=el('div',{className:'sess-badges'},
+    el('span',{className:`tag ${s.origem==='claude'?'claude':'gemini'}`,textContent:s.origem==='claude'?'Claude':'Antigravity'}),
+    s.grupo?el('span',{className:'tag',textContent:s.grupo}):'',
+    s.fixada?el('span',{title:'Fixada',textContent:'📌'}):'',
+    s.status==='running'||s.status==='ativa'?el('span',{style:'color:var(--ok);font-size:11px;font-weight:600',textContent:`● ${s.status}`}):'');
+  card.append(
+    el('div',{className:'sess-row'},badges,el('span',{className:'hint mono',textContent:sessFmtDt(s.lixeira?s.removido_em:s.atualizado)})),
+    el('div',{className:'sess-title',textContent:s.titulo||s.id}));
+  if(s.lixeira){
+    card.append(el('div',{className:'hint',textContent:`Na lixeira · ${sessFmtTok(s.tokens)} tokens`}));
+  }else if(s.tokens!=null){
+    const jan=Number(s.janela_contexto||janDef);
+    const ctx=Number(s.contexto_atual??s.tokens??0);
+    const pct=s.pct_contexto!=null?s.pct_contexto:Math.min(100,Math.round((ctx/Math.max(1,jan))*100));
+    const acumTxt=s.tokens_acumulados?` · acum ${sessFmtTok(s.tokens_acumulados)}`:'';
+    const subIntTxt=s.subagentes?` · ${s.subagentes} subag.`:'';
+    card.append(
+      el('div',{className:'sess-row',style:'font-size:11.5px'},
+        el('span',{style:`color:${info.bar};font-weight:600`,textContent:`${info.txt} (${pct}%)`}),
+        el('span',{className:'hint mono',textContent:`${sessFmtTok(ctx)} / ${sessFmtTok(jan)}${acumTxt}${subIntTxt} · ${s.tamanho_kb||0} KB`})),
+      el('div',{className:'bar'},el('span',{style:`width:${pct}%;background:${info.bar}`})));
+    const qtdSub=(s.subsessoes||[]).length;
+    if(qtdSub){
+      const aberto=sessExpanded.has(key);
+      const totalSub=s.subsessoes_count||qtdSub;
+      const tog=el('button',{className:'sess-sub-toggle',type:'button',textContent:`${aberto?'▾':'▸'} ${totalSub} subsessão(ões)`});
+      tog.onclick=ev=>{
+        ev.stopPropagation();
+        if(sessExpanded.has(key))sessExpanded.delete(key);else sessExpanded.add(key);
+        renderSessoes();
+      };
+      card.append(tog);
+      if(aberto){
+        const subBox=renderSubsessoes(s.subsessoes,jan);
+        if(subBox)card.append(subBox);
+      }
+    }
+  }else{
+    card.append(el('div',{className:'hint',textContent:'Renomear, fixar, arquivar, agrupar e deletar via ConversationService'}));
+  }
+  card.onclick=()=>{sessSelKey=key;renderSessoes();renderSessDetalhe()};
+  return card;
+}
+
+function renderSessoes(){
+  const lista=sessFiltradas();
+  const wrap=$('sess-lista');
+  if(!lista.length){
+    wrap.replaceChildren(el('div',{className:'card hint',textContent:'Nenhuma sessão encontrada com esse filtro.'}));
+    return;
+  }
+  const janDef=Number(sessData.config?.janela_contexto_tokens||400000);
+  if(sessOrigem==='lixeira'){
+    wrap.replaceChildren(...lista.map(s=>_renderSessCard(s,janDef)));
+    return;
+  }
+  const groups=new Map();
+  for(const s of lista){
+    const g=s.projeto||'Sem projeto';
+    if(!groups.has(g))groups.set(g,[]);
+    groups.get(g).push(s);
+  }
+  const nodes=[];
+  for(const [nome,items] of groups.entries()){
+    const closed=sessCollapsedGroups.has(nome);
+    const hasBad=items.some(x=>x.nivel==='bad');
+    const hasWarn=items.some(x=>x.nivel==='warn');
+    const dotCol=hasBad?'var(--bad)':hasWarn?'var(--warn)':'var(--ok)';
+    const gBox=el('div',{className:'sess-group'});
+    const head=el('div',{className:'sess-group-head'});
+    head.append(
+      el('span',{},el('span',{textContent:`${closed?'▸':'▾'} ${nome} `}),el('span',{className:'cnt',style:'font-weight:500',textContent:`(${items.length})`})),
+      el('span',{className:'sess-dot',style:`background:${dotCol};margin-right:0`,title:hasBad?'Há sessão crítica neste projeto':hasWarn?'Há sessão em atenção':'Tudo saudável'}));
+    head.onclick=()=>{
+      if(sessCollapsedGroups.has(nome))sessCollapsedGroups.delete(nome);else sessCollapsedGroups.add(nome);
+      renderSessoes();
+    };
+    gBox.append(head);
+    if(!closed){
+      for(const s of items)gBox.append(_renderSessCard(s,janDef));
+    }
+    nodes.push(gBox);
+  }
+  wrap.replaceChildren(...nodes);
+}
+
+function _findSubRec(subs,target){
+  for(const sub of (subs||[])){
+    if(`claude:${sub.id}`===target)return sub;
+    const hit=_findSubRec(sub.subsessoes,target);
+    if(hit)return hit;
+  }
+  return null;
+}
+
+function getSessaoSelecionada(){
+  const all=[...(sessData.claude||[]),...(sessData.antigravity||[]),...(sessData.lixeira||[])];
+  const direct=all.find(s=>sessKey(s)===sessSelKey);
+  if(direct)return direct;
+  for(const s of (sessData.claude||[])){
+    const hit=_findSubRec(s.subsessoes,sessSelKey);
+    if(hit)return hit;
+  }
+  return null;
+}
+
+function renderSessDetalhe(){
+  const panel=$('sess-detalhe');
+  const s=getSessaoSelecionada();
+  if(!s){
+    panel.replaceChildren(el('p',{className:'hint',style:'margin:0',textContent:'Selecione uma sessão à esquerda para ver detalhes, gerar o handoff mínimo ou abrir uma nova sessão.'}));
+    return;
+  }
+  if(s.lixeira){
+    const bRest=el('button',{className:'btn primary sm',textContent:'Restaurar'});
+    bRest.onclick=async()=>{
+      try{await api('/sessoes/restaurar',{id:s.id});sessSelKey=null;toastAviso('Sessão restaurada ✔');carregarSessoes()}catch(e){toastAviso(e.message,true)}
+    };
+    const bDel=el('button',{className:'btn sm danger',textContent:'Excluir de vez'});
+    bDel.onclick=async()=>{
+      if(!await confirmar('Excluir definitivamente',`Apagar permanentemente "${s.titulo}"? Isso não pode ser desfeito.`,'Excluir',true))return;
+      try{await api('/sessoes/excluir',{id:s.id});sessSelKey=null;toastAviso('Sessão excluída ✔');carregarSessoes()}catch(e){toastAviso(e.message,true)}
+    };
+    panel.replaceChildren(
+      el('div',{className:'kicker',textContent:'Item na lixeira'}),
+      el('div',{className:'sess-title',textContent:s.titulo}),
+      el('p',{className:'hint',style:'margin:0',textContent:'Movido para C:\\Users\\...\\.claude\\sessions-trash\\.'}),
+      el('div',{style:'display:flex;gap:8px;flex-wrap:wrap'},bRest,bDel));
+    return;
+  }
+
+  const key=sessKey(s);
+  const maxChars=Number(sessData.config?.handoff_max_chars||2000);
+  const head=el('div',{className:'sess-row',style:'border-bottom:1px solid var(--line);padding-bottom:10px'},
+    el('div',{},
+      el('div',{className:'hint mono',textContent:s.origem==='claude'?'Claude Code · .jsonl':'Antigravity · ConversationService'}),
+      el('div',{className:'sess-title',style:'margin-top:2px',textContent:s.titulo})));
+  const bLix=el('button',{className:'btn sm danger',textContent:s.origem==='claude'?'Lixeira':'Deletar'});
+  bLix.onclick=async()=>{
+    const msg=s.origem==='claude'
+      ?`Mover "${s.titulo}" para a lixeira? Você poderá restaurar depois.`
+      :`Deletar a conversa "${s.titulo}" no Antigravity? Isso não pode ser desfeito.`;
+    if(!await confirmar(s.origem==='claude'?'Mover para lixeira':'Deletar conversa',msg,'Confirmar',true))return;
+    try{
+      if(s.origem==='claude')await api('/sessoes/lixeira',{id:s.id});
+      else await api('/sessoes/agy/deletar',{id:s.id});
+      sessSelKey=null;
+      toastAviso(s.origem==='claude'?'Movida para a lixeira ✔':'Conversa deletada ✔');
+      carregarSessoes();
+    }catch(e){toastAviso(e.message,true)}
+  };
+  head.append(bLix);
+
+  const kids=[head];
+  if(s.origem==='claude'){
+    kids.push(el('div',{className:'sess-stat-grid'},
+      el('div',{className:'sess-stat'},el('span',{className:'hint',textContent:'Entrada'}),el('b',{textContent:sessFmtTok(s.entrada)})),
+      el('div',{className:'sess-stat'},el('span',{className:'hint',textContent:'Saída'}),el('b',{textContent:sessFmtTok(s.saida)})),
+      el('div',{className:'sess-stat'},el('span',{className:'hint',textContent:'Cache'}),el('b',{textContent:sessFmtTok(s.cache)}))));
+  }else{
+    const rowBtns=el('div',{style:'display:flex;gap:6px;flex-wrap:wrap'});
+    const bRen=el('button',{className:'btn sm',textContent:'Renomear'});
+    bRen.onclick=async()=>{
+      const novo=prompt('Novo título da conversa:',s.titulo);
+      if(!novo||!novo.trim())return;
+      try{await api('/sessoes/agy/atualizar',{id:s.id,titulo:novo.trim()});toastAviso('Renomeada ✔');carregarSessoes()}catch(e){toastAviso(e.message,true)}
+    };
+    const bPin=el('button',{className:'btn sm',textContent:s.fixada?'Desfixar':'Fixar'});
+    bPin.onclick=async()=>{
+      try{await api('/sessoes/agy/atualizar',{id:s.id,fixada:!s.fixada});carregarSessoes()}catch(e){toastAviso(e.message,true)}
+    };
+    const bGrp=el('button',{className:'btn sm',textContent:'Grupo'});
+    bGrp.onclick=async()=>{
+      const g=prompt('ID/nome do grupo (vazio remove):',s.grupo||'');
+      if(g===null)return;
+      try{await api('/sessoes/agy/atualizar',{id:s.id,grupo:g.trim()});carregarSessoes()}catch(e){toastAviso(e.message,true)}
+    };
+    const bArq=el('button',{className:'btn sm',textContent:s.arquivada?'Desarquivar':'Arquivar'});
+    bArq.onclick=async()=>{
+      try{await api('/sessoes/agy/atualizar',{id:s.id,arquivada:!s.arquivada});carregarSessoes()}catch(e){toastAviso(e.message,true)}
+    };
+    rowBtns.append(bRen,bPin,bGrp,bArq);
+    kids.push(rowBtns);
+  }
+
+  const txt=el('textarea',{className:'sess-handoff',placeholder:'Clique em "Gerar handoff mínimo" para montar um resumo enxuto.'});
+  txt.value=sessHandoffCache[key]||'';
+  const counter=el('span',{className:'hint mono',textContent:`${txt.value.length} / ${maxChars} chars`});
+  txt.oninput=()=>{sessHandoffCache[key]=txt.value;counter.textContent=`${txt.value.length} / ${maxChars} chars`};
+
+  const bGen=el('button',{className:'btn sm',textContent:'Gerar handoff mínimo'});
+  bGen.onclick=async()=>{
+    bGen.disabled=true;bGen.textContent='Gerando...';
+    try{
+      const r=await api('/sessoes/handoff',{origem:s.origem,id:s.id,usar_gemini:false});
+      sessHandoffCache[key]=r.handoff;
+      txt.value=r.handoff;
+      counter.textContent=`${r.handoff.length} / ${r.max_chars} chars`;
+    }catch(e){toastAviso(e.message,true)}
+    finally{bGen.disabled=false;bGen.textContent='Gerar handoff mínimo'}
+  };
+  const bGem=el('button',{className:'btn sm',textContent:'Resumir c/ Gemini'});
+  bGem.onclick=async()=>{
+    bGem.disabled=true;bGem.textContent='Resumindo...';
+    try{
+      const r=await api('/sessoes/handoff',{origem:s.origem,id:s.id,usar_gemini:true});
+      sessHandoffCache[key]=r.handoff;
+      txt.value=r.handoff;
+      counter.textContent=`${r.handoff.length} / ${r.max_chars} chars`;
+      toastAviso('Resumo refinado pelo Gemini ✔');
+    }catch(e){toastAviso(e.message,true)}
+    finally{bGem.disabled=false;bGem.textContent='Resumir c/ Gemini'}
+  };
+  const bCopy=el('button',{className:'btn sm',textContent:'Copiar'});
+  bCopy.onclick=async()=>{
+    try{await navigator.clipboard.writeText(txt.value);toastAviso('Handoff copiado ✔')}catch{toastAviso('Não foi possível copiar',true)}
+  };
+  const bCompact=el('button',{className:'btn sm',textContent:'Copiar /compact'});
+  bCompact.onclick=async()=>{
+    const arqs=(s.arquivos||[]).slice(0,8).join(', ');
+    const cmd=`/compact Preserve apenas: objetivo (${s.titulo||s.id})${arqs?`, arquivos tocados (${arqs})`:''}, decisões tomadas e o próximo passo exato. Descarte logs longos e saídas antigas.`;
+    try{await navigator.clipboard.writeText(cmd);toastAviso('Comando /compact copiado ✔')}catch{toastAviso('Não foi possível copiar',true)}
+  };
+
+  const bNewClaude=el('button',{className:'btn sm sess-btn-claude',textContent:'Nova no Claude Code'});
+  bNewClaude.onclick=async()=>{
+    if(!txt.value.trim()){toastAviso('Gere ou escreva o handoff antes',true);return;}
+    try{await api('/sessoes/abrir-nova',{destino:'claude',handoff:txt.value,pasta:s.pasta||null,titulo:s.titulo});toastAviso('Nova janela do Claude Code aberta ✔')}catch(e){toastAviso(e.message,true)}
+  };
+  const bNewAgy=el('button',{className:'btn sm sess-btn-gemini',textContent:'Nova no Antigravity'});
+  bNewAgy.onclick=async()=>{
+    if(!txt.value.trim()){toastAviso('Gere ou escreva o handoff antes',true);return;}
+    try{await api('/sessoes/abrir-nova',{destino:'antigravity',handoff:txt.value,titulo:`Cont: ${s.titulo}`});toastAviso('Nova conversa criada no Antigravity ✔');carregarSessoes()}catch(e){toastAviso(e.message,true)}
+  };
+
+  kids.push(
+    el('div',{className:'sess-row'},el('span',{style:'font-size:12px;font-weight:600',textContent:'Handoff mínimo (editável)'}),counter),
+    txt,
+    el('div',{style:'display:flex;gap:6px;flex-wrap:wrap'},bGen,bGem,bCopy,s.origem==='claude'?bCompact:''),
+    el('div',{style:'border-top:1px solid var(--line);padding-top:10px;display:flex;flex-direction:column;gap:6px'},
+      el('span',{className:'hint',textContent:'Abrir nova sessão com este handoff:'}),
+      el('div',{className:'sess-actions-2'},bNewClaude,bNewAgy)));
+
+  if(s.subagentes_lista&&s.subagentes_lista.length){
+    const detSub=el('details',{className:'proj-details',style:'border-top:1px solid var(--line);padding-top:8px'});
+    detSub.append(el('summary',{textContent:`${s.subagentes_lista.length} subagente(s) interno(s)`}));
+    const listBox=el('div',{style:'display:flex;flex-direction:column;gap:5px;margin-top:6px'});
+    for(const sa of s.subagentes_lista){
+      const si=sessNivelInfo(sa);
+      listBox.append(el('div',{className:'sess-sub-card'},
+        el('div',{className:'sess-row'},
+          el('span',{className:'tag claude',style:'font-size:10px;padding:1px 6px',textContent:sa.agente||'sub'}),
+          el('span',{className:'hint mono',style:'font-size:10.5px',textContent:`${sa.pct_contexto||0}% · ${sessFmtTok(sa.contexto_atual)}`})),
+        el('div',{style:'font-size:11.5px;color:var(--text)',textContent:sa.titulo||sa.id}),
+        el('div',{className:'bar',style:'height:3px'},el('span',{style:`width:${sa.pct_contexto||0}%;background:${si.bar}`}))));
+    }
+    detSub.append(listBox);
+    kids.push(detSub);
+  }
+  panel.replaceChildren(...kids);
+}
+
+document.querySelectorAll('#sess-filtros .pill-tab').forEach(b=>b.onclick=()=>{
+  sessOrigem=b.dataset.origem;
+  document.querySelectorAll('#sess-filtros .pill-tab').forEach(x=>x.classList.toggle('on',x===b));
+  renderSessoes();
+});
+$('sess-dias').onchange=carregarSessoes;
+$('sess-proj').onchange=renderSessoes;
+$('sess-busca').oninput=renderSessoes;
+$('sess-refresh').onclick=carregarSessoes;
+
+$('sess-cfg-btn').onclick=()=>{
+  const c=sessData.config||{};
+  $('sc-auto').checked=Boolean(c.auto_handoff_ativo);
+  $('sc-janela').value=c.janela_contexto_tokens||400000;
+  $('sc-amarelo').value=c.alerta_amarelo_tokens||240000;
+  $('sc-vermelho').value=c.alerta_vermelho_tokens||340000;
+  $('sc-auto-lim').value=c.auto_handoff_limite_tokens||340000;
+  $('sc-dest').value=c.auto_handoff_destino||'claude';
+  $('sc-max-chars').value=c.handoff_max_chars||2000;
+  $('sc-intervalo').value=c.intervalo_checagem_s||15;
+  opcoes($('sc-modelo'),modelos,c.handoff_modelo||'gemini-4-hydrogen-low');
+  $('modal-sess-cfg').hidden=false;
+};
+$('sc-cancel').onclick=()=>{$('modal-sess-cfg').hidden=true};
+$('sc-save').onclick=async()=>{
+  try{
+    await api('/sessoes/config',{
+      auto_handoff_ativo:$('sc-auto').checked,
+      janela_contexto_tokens:Number($('sc-janela').value),
+      alerta_amarelo_tokens:Number($('sc-amarelo').value),
+      alerta_vermelho_tokens:Number($('sc-vermelho').value),
+      auto_handoff_limite_tokens:Number($('sc-auto-lim').value),
+      auto_handoff_destino:$('sc-dest').value,
+      handoff_max_chars:Number($('sc-max-chars').value),
+      intervalo_checagem_s:Number($('sc-intervalo').value),
+      handoff_modelo:$('sc-modelo').value,
+    });
+    $('modal-sess-cfg').hidden=true;
+    toastAviso('Regras de sessões salvas ✔');
+    carregarSessoes();
+  }catch(e){toastAviso(e.message,true)}
 };
 
 /* Init */
