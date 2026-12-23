@@ -105,6 +105,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200, catalogo.open_folder(data["id"], folder=pasta))
             elif self.path == "/historico":
                 return self.reply(200, historico.list_project(data["pasta"], days=data.get("dias")))
+            elif self.path == "/historico/ativos":
+                return self.reply(200, historico.list_active(data.get("pasta")))
             elif self.path == "/historico/limpar":
                 return self.reply(200, historico.clean_old(data.get("dias", 30)))
             elif self.path == "/sessoes/config":

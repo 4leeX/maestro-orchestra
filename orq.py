@@ -7,6 +7,7 @@ HOME = Path(os.environ.get("ORQ_HOME") or Path.home())  # ORQ_HOME: tests only
 CONFIG = HOME / ".claude" / "orquestrador.json"
 AGENTS = HOME / ".claude" / "agents"
 HISTORY = HOME / ".claude" / "orquestrador-historico.jsonl"
+ACTIVE = HOME / ".claude" / "orquestrador-ativos.json"
 CLAUDE_QUOTA_CACHE = Path(tempfile.gettempdir()) / "maestro-claude-quota-cache.json"
 CLAUDE_QUOTA_TTL = 180  # 3 minutes
 AGY = Path(os.environ.get("LOCALAPPDATA", "")) / "agy" / "bin" / "agy.exe"
@@ -521,6 +522,46 @@ def _log_history(folder, agent, model, dur_s, status, usage=None, task="", respo
         pass
 
 
+def _mark_active(folder, agent, model, task):
+    """Registra agente Gemini em execução (somente informativo, nunca quebra o run)."""
+    run_id = f"g-{os.getpid()}-{int(time.time() * 1000)}"
+    try:
+        ACTIVE.parent.mkdir(parents=True, exist_ok=True)
+        items = json.loads(ACTIVE.read_text(encoding="utf-8", errors="replace")) if ACTIVE.exists() else {}
+        if not isinstance(items, dict):
+            items = {}
+        items[run_id] = {
+            "id": run_id,
+            "pid": os.getpid(),
+            "side": "gemini",
+            "projeto": str(Path(folder or ".").resolve()),
+            "agent": agent,
+            "model": model,
+            "ask": re.sub(r"\s+", " ", str(task)).strip()[:180],
+            "inicio": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+        }
+        tmp = ACTIVE.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps(items, ensure_ascii=False, indent=2), encoding="utf-8")
+        tmp.replace(ACTIVE)
+    except (OSError, ValueError):
+        pass
+    return run_id
+
+
+def _unmark_active(run_id):
+    try:
+        if not ACTIVE.exists():
+            return
+        items = json.loads(ACTIVE.read_text(encoding="utf-8", errors="replace"))
+        if isinstance(items, dict) and run_id in items:
+            items.pop(run_id, None)
+            tmp = ACTIVE.with_suffix(".json.tmp")
+            tmp.write_text(json.dumps(items, ensure_ascii=False, indent=2), encoding="utf-8")
+            tmp.replace(ACTIVE)
+    except (OSError, ValueError):
+        pass
+
+
 def run(agent, task, folder):
     config = effective(folder)
     model = config["gemini"].get(agent)
@@ -532,12 +573,15 @@ def run(agent, task, folder):
     if agent in ("implementer", "test-runner"):
         cmd[1:1] = ["--mode", "accept-edits"]
     t0 = time.monotonic()
+    run_id = _mark_active(folder, agent, model, task)
     try:
         done = call(cmd, cwd=folder)
         data = json.loads(done.stdout)
     except (subprocess.TimeoutExpired, ValueError, OSError) as error:
         _log_history(folder, agent, model, time.monotonic() - t0, "erro", task=task, response=type(error).__name__)
         sys.exit(f"ERRO: agy falhou ({type(error).__name__})")
+    finally:
+        _unmark_active(run_id)
     if data.get("status") != "SUCCESS" or not data.get("response", "").strip():
         err_msg = data.get("error") or done.stderr[-500:]
         _log_history(folder, agent, model, time.monotonic() - t0, "erro", usage=data.get("usage"), task=task, response=err_msg)

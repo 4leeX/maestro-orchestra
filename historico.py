@@ -13,6 +13,152 @@ def _history_file():
     return _home() / ".claude" / "orquestrador-historico.jsonl"
 
 
+def _active_file():
+    return _home() / ".claude" / "orquestrador-ativos.json"
+
+
+_SESSION_CACHE = {}  # (path_str, folder_norm) -> (mtime_ns, size, session_dict_or_None)
+
+
+def _pid_alive(pid):
+    try:
+        pid = int(pid)
+    except (TypeError, ValueError):
+        return False
+    if pid <= 0:
+        return False
+    if os.name == "nt":
+        import ctypes
+        PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+        STILL_ACTIVE = 259
+        handle = ctypes.windll.kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+        if not handle:
+            return False
+        try:
+            code = ctypes.c_ulong()
+            if ctypes.windll.kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
+                return code.value == STILL_ACTIVE
+            return False
+        finally:
+            ctypes.windll.kernel32.CloseHandle(handle)
+    try:
+        os.kill(pid, 0)
+        return True
+    except OSError:
+        return False
+
+
+def _latest_sig(folder_norm):
+    """Assinatura rápida (0 parsing) para saber se algum log mudou desde o último poll."""
+    parts = []
+    hf = _history_file()
+    if hf.exists():
+        try:
+            st = hf.stat()
+            parts.append(f"h:{st.st_mtime_ns}:{st.st_size}")
+        except OSError:
+            pass
+    base = _claude_projects_dir()
+    if base.is_dir():
+        newest_mt = 0
+        newest_sz = 0
+        for p in base.rglob("*.jsonl"):
+            if "subagents" in p.parts:
+                continue
+            try:
+                st = p.stat()
+            except OSError:
+                continue
+            if st.st_mtime_ns > newest_mt:
+                newest_mt = st.st_mtime_ns
+                newest_sz = st.st_size
+        parts.append(f"c:{newest_mt}:{newest_sz}")
+    return "|".join(parts)
+
+
+def list_active(folder=None):
+    """Retorna agentes rodando agora (Gemini via orquestrador-ativos.json + Claude subagentes recentes) + sig."""
+    folder_norm = _norm_path(Path(folder).resolve()) if folder else None
+    now = datetime.now(timezone.utc)
+    ativos = []
+
+    # 1. Gemini via orquestrador-ativos.json (limpa PIDs mortos)
+    af = _active_file()
+    if af.exists():
+        try:
+            raw = json.loads(af.read_text(encoding="utf-8", errors="replace"))
+            if isinstance(raw, dict):
+                kept = {}
+                changed = False
+                for rid, item in raw.items():
+                    if not isinstance(item, dict):
+                        changed = True
+                        continue
+                    if not _pid_alive(item.get("pid")):
+                        changed = True
+                        continue
+                    kept[rid] = item
+                    if folder_norm and not _same_dir(item.get("projeto", ""), folder_norm):
+                        continue
+                    dt = _parse_ts(item.get("inicio"))
+                    elapsed = max(0, int((now - dt).total_seconds())) if dt else 0
+                    ativos.append({
+                        "id": rid,
+                        "side": "gemini",
+                        "agent": item.get("agent", "?"),
+                        "model": item.get("model", "gemini"),
+                        "projeto": Path(item.get("projeto", "")).name or item.get("projeto", ""),
+                        "ask": item.get("ask", ""),
+                        "elapsedS": elapsed,
+                        "inicio": item.get("inicio"),
+                    })
+                if changed:
+                    tmp = af.with_suffix(".json.tmp")
+                    tmp.write_text(json.dumps(kept, ensure_ascii=False, indent=2), encoding="utf-8")
+                    tmp.replace(af)
+        except (OSError, ValueError):
+            pass
+
+    # 2. Claude Code subagentes modificados nos últimos 30s
+    base = _claude_projects_dir()
+    if base.is_dir():
+        cutoff = now.timestamp() - 30
+        for p in base.rglob("*.jsonl"):
+            if "subagents" not in p.parts:
+                continue
+            try:
+                st = p.stat()
+            except OSError:
+                continue
+            if st.st_mtime < cutoff:
+                continue
+            meta_path = p.with_suffix(".meta.json")
+            agent_name = "subagente"
+            model_name = "claude"
+            desc = ""
+            if meta_path.exists():
+                try:
+                    meta = json.loads(meta_path.read_text(encoding="utf-8", errors="replace"))
+                    agent_name = str(meta.get("agentType") or meta.get("subagentType") or agent_name)
+                    model_name = str(meta.get("model") or model_name)
+                    desc = str(meta.get("description") or "")[:180]
+                except (OSError, ValueError):
+                    pass
+            elapsed = max(0, int(now.timestamp() - st.st_ctime)) if hasattr(st, "st_ctime") else 0
+            ativos.append({
+                "id": f"cs-{p.stem[:10]}",
+                "side": "claude",
+                "agent": agent_name,
+                "model": model_name,
+                "projeto": p.parent.parent.parent.name if len(p.parts) >= 4 else "Claude Code",
+                "ask": desc or p.stem,
+                "elapsedS": elapsed,
+                "inicio": datetime.fromtimestamp(st.st_mtime, tz=timezone.utc).isoformat(),
+            })
+
+    return {"ativos": ativos, "sig": _latest_sig(folder_norm)}
+
+
 def _claude_projects_dir():
     return _home() / ".claude" / "projects"
 
@@ -309,9 +455,23 @@ def _load_claude_sessions(folder_norm, max_files=40, days=None):
         # Skip subagent nested logs so we don't duplicate sessions
         if "subagents" in path.parts:
             continue
-        sess = _read_claude_session(path, folder_norm)
+        try:
+            st = path.stat()
+        except OSError:
+            continue
+        ckey = (str(path), folder_norm)
+        cached = _SESSION_CACHE.get(ckey)
+        if cached and cached[0] == st.st_mtime_ns and cached[1] == st.st_size:
+            sess = cached[2]
+        else:
+            sess = _read_claude_session(path, folder_norm)
+            _SESSION_CACHE[ckey] = (st.st_mtime_ns, st.st_size, sess)
         if sess:
-            sessions.append(sess)
+            # Clona orqCalls.used para não poluir cache entre chamadas
+            sess_copy = dict(sess)
+            sess_copy["orqCalls"] = [dict(c, used=False) for c in sess.get("orqCalls", [])]
+            sess_copy["steps"] = [dict(x) for x in sess.get("steps", [])]
+            sessions.append(sess_copy)
             if len(sessions) >= max_files:
                 break
     return sessions
