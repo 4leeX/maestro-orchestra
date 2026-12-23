@@ -558,26 +558,45 @@ def list_project(folder, days=None):
     sessions.sort(key=lambda s: s["endDt"] or datetime.min.replace(tzinfo=timezone.utc), reverse=True)
 
     now = datetime.now(timezone.utc)
-    week_ago = now - timedelta(days=7)
-    gem_7d, cla_7d, tok_poupados, fallbacks_7d = 0, 0, 0, 0
+    if days is not None and int(days) == 1:
+        local_start = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc)
+        placar_cutoff = local_start
+    elif days is not None and int(days) > 1:
+        placar_cutoff = now - timedelta(days=int(days))
+    else:
+        placar_cutoff = None
+    gem_cnt, cla_cnt, tok_poupados, fallbacks_cnt, altos_cnt = 0, 0, 0, 0, 0
     out_sessions = []
 
     for s in sessions:
         s["steps"].sort(key=lambda x: x["dt"] or datetime.min.replace(tzinfo=timezone.utc))
         warnings = _detect_warnings(s["steps"])
         end_dt = s["endDt"]
-        is_7d = bool(end_dt and end_dt >= week_ago)
-        if is_7d:
-            for st in s["steps"]:
-                if st["side"] == "gemini":
-                    gem_7d += 1
-                    tok_poupados += st["inTok"] + st["outTok"]
-                    if st["status"] == "fallback":
-                        fallbacks_7d += 1
-                else:
-                    cla_7d += 1
-        elif any(st["status"] == "fallback" for st in s["steps"]):
-            pass
+        # Avisos calculados separadamente por dia local para o filtro de data da UI
+        by_day = {}
+        for st in s["steps"]:
+            sdt = st.get("dt") or end_dt
+            if sdt:
+                dkey = sdt.astimezone().strftime("%Y-%m-%d")
+            else:
+                dkey = "sem-data"
+            by_day.setdefault(dkey, []).append(dict(st))
+        warnings_by_day = {dk: _detect_warnings(dsteps) for dk, dsteps in by_day.items()}
+
+        # Placar conta APENAS etapas dentro do período selecionado (days)
+        for st in s["steps"]:
+            sdt = st.get("dt") or end_dt
+            if placar_cutoff is not None and (not sdt or sdt < placar_cutoff):
+                continue
+            if st["side"] == "gemini":
+                gem_cnt += 1
+                tok_poupados += st["inTok"] + st["outTok"]
+                if st["status"] == "fallback":
+                    fallbacks_cnt += 1
+            else:
+                cla_cnt += 1
+            if (st["inTok"] + st["outTok"]) > 80000:
+                altos_cnt += 1
 
         clean_steps = []
         for st in s["steps"]:
@@ -602,21 +621,23 @@ def list_project(folder, days=None):
             "ts": end_dt.isoformat().replace("+00:00", "Z") if end_dt else None,
             "maestro": s.get("maestro"),
             "warnings": warnings,
+            "warningsByDay": warnings_by_day,
             "steps": clean_steps,
         })
 
-    total_7d = gem_7d + cla_7d
+    total_cnt = gem_cnt + cla_cnt
     return {
         "projeto": target.name,
         "pasta": str(target),
         "placar": {
-            "geminiPct": round((gem_7d / total_7d) * 100) if total_7d else 0,
-            "claudePct": round((cla_7d / total_7d) * 100) if total_7d else 0,
-            "geminiSteps": gem_7d,
-            "claudeSteps": cla_7d,
+            "geminiPct": round((gem_cnt / total_cnt) * 100) if total_cnt else 0,
+            "claudePct": round((cla_cnt / total_cnt) * 100) if total_cnt else 0,
+            "geminiSteps": gem_cnt,
+            "claudeSteps": cla_cnt,
             "tokensPoupados": tok_poupados,
             "demandas": len(out_sessions),
-            "fallbacks": fallbacks_7d,
+            "fallbacks": fallbacks_cnt,
+            "altos": altos_cnt,
         },
         "sessoes": out_sessions,
     }
@@ -770,7 +791,9 @@ def test():
 
             res = list_project(str(proj))
             assert res["placar"]["fallbacks"] == 1
-            assert res["placar"]["tokensPoupados"] == 10200
+            assert res["placar"]["tokensPoupados"] == 15300
+            res7 = list_project(str(proj), days=7)
+            assert res7["placar"]["tokensPoupados"] == 10200
             assert any("Fallback" in w for s in res["sessoes"] for w in s["warnings"])
 
             # Last used per agent

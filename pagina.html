@@ -603,6 +603,11 @@ tr:last-child td { border-bottom: 0; }
 .hist-seq-pill.gemini { background: color-mix(in srgb, var(--gemini) 14%, transparent); color: var(--gemini); }
 .hist-seq-pill.claude { background: color-mix(in srgb, var(--claude) 14%, transparent); color: var(--claude); }
 .hist-seq-pill.warn { border-color: var(--warn); }
+.hist-stats-shell { background: var(--card); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.hist-stats-toggle { width: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 8px 12px; background: none; border: none; color: var(--text); font-size: 12px; cursor: pointer; text-align: left; }
+.hist-stats-toggle:hover { background: color-mix(in srgb, var(--card-2) 55%, transparent); }
+.hist-stats-expand { padding: 10px 12px; border-top: 1px solid var(--line); }
+.hist-stats-expand[hidden] { display: none; }
 
 .rule-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 12.5px; }
 .rule-row:last-child { border-bottom: 0; padding-bottom: 0; }
@@ -1073,7 +1078,16 @@ section.view.cat-view.on { flex-direction: row; }
             <div class="hist-ativos-grid" id="hist-ativos-list"></div>
           </div>
 
-          <div class="hist-stats" id="hist-stats"></div>
+          <div class="hist-stats-shell" id="hist-stats-shell">
+            <button class="hist-stats-toggle" id="hist-stats-toggle" type="button">
+              <span id="hist-stats-arrow" class="hint">▸</span>
+              <span id="hist-stats-mini">Carregando resumo...</span>
+              <span class="hint" style="margin-left:auto;font-size:11px">ver gráficos</span>
+            </button>
+            <div class="hist-stats-expand" id="hist-stats-expand" hidden>
+              <div class="hist-stats" id="hist-stats"></div>
+            </div>
+          </div>
           <div class="card" id="hist-models-wrap" hidden style="padding:10px 12px">
             <div class="hist-models-grid" id="hist-models"></div>
           </div>
@@ -2224,7 +2238,13 @@ $('cat-native').onchange=renderCatalogo;
 const HIST_PERIODS=[['today','Hoje'],['7d','7 dias'],['all','Tudo']];
 const HIST_SUB_FILTERS=[['all','Todos'],['gemini','Gemini'],['claude','Claude'],['err','Alertas']];
 let histData=null,histPeriod='today',histSub='all',histSess=null,histStep=null,histDiasLoaded=1,histModelsOpen=false;
-let histLiveOn=true,histAtivos=[],histLastSig=null,histPollBusy=false,histDayBySess={};
+let histLiveOn=true,histAtivos=[],histLastSig=null,histPollBusy=false,histDayBySess={},histStatsOpen=false;
+
+$('hist-stats-toggle').onclick=()=>{
+  histStatsOpen=!histStatsOpen;
+  $('hist-stats-expand').hidden=!histStatsOpen;
+  $('hist-stats-arrow').textContent=histStatsOpen?'▾':'▸';
+};
 
 function histDayKey(iso){
   if(!iso)return 'sem-data';
@@ -2415,38 +2435,55 @@ function renderHistorico(){
   });
 
   const periodLbl=histPeriod==='today'?'Hoje':(histPeriod==='7d'?'7 dias':'Tudo');
-  const allVis=sessoes.flatMap(s=>s.steps||[]);
+  const todayStartMs=new Date(new Date().setHours(0,0,0,0)).getTime();
+  const allVis=sessoes.flatMap(s=>s.steps||[]).filter(st=>{
+    const stMs=st.ts?new Date(st.ts).getTime():0;
+    if(histPeriod==='today')return stMs>=todayStartMs;
+    if(histPeriod==='7d')return (now-stMs)<=7*86400000;
+    return true;
+  });
   const gSteps=allVis.filter(x=>x.side==='gemini');
   const cSteps=allVis.filter(x=>x.side==='claude');
   const totVis=gSteps.length+cSteps.length;
   const gPct=totVis?Math.round((gSteps.length/totVis)*100):0;
   const cPct=totVis?Math.round((cSteps.length/totVis)*100):0;
   const tokPoup=gSteps.reduce((a,b)=>a+(b.inTok||0)+(b.outTok||0),0);
+  const cSubNovos=cSteps.reduce((a,b)=>a+(b.inTok||0)+(b.outTok||0),0);
+  const cSubCache=cSteps.reduce((a,b)=>a+(b.cacheTok||0),0);
+  const mNovos=sessoes.reduce((a,s)=>a+((s.maestro?.inTok||0)+(s.maestro?.outTok||0)),0);
+  const mCache=sessoes.reduce((a,s)=>a+(s.maestro?.cacheTok||0),0);
+  const claNovos=cSubNovos+mNovos;
+  const claCache=cSubCache+mCache;
   const fbs=gSteps.filter(x=>x.status==='fallback').length;
   const altos=allVis.filter(x=>((x.inTok||0)+(x.outTok||0))>80000||(x.durS||0)>120).length;
+  const mini=$('hist-stats-mini');
+  if(mini){
+    mini.innerHTML=`<span class="hint">Delegações (${periodLbl}):</span> <b class="mono"><span style="color:var(--gemini)">${gSteps.length}G</span> / <span style="color:var(--claude)">${cSteps.length}C</span> (${gPct}% Gemini)</b> &nbsp;·&nbsp; <span class="hint">No Gemini:</span> <b class="mono" style="color:var(--ok)">~${fmtTok(tokPoup)}</b> &nbsp;·&nbsp; <span class="hint">Claude novos:</span> <b class="mono" style="color:var(--claude)">~${fmtTok(claNovos)}</b> &nbsp;·&nbsp; <span class="hint">Fallbacks:</span> <b class="mono" style="color:${fbs?'var(--warn)':'var(--muted)'}">${fbs}</b>`;
+  }
   const splitBar=el('div',{className:'hist-split-bar'},
     el('span',{style:`width:${gPct}%;background:var(--gemini);display:block;height:100%`}),
     el('span',{style:`width:${cPct}%;background:var(--claude);display:block;height:100%`}));
   $('hist-stats').replaceChildren(
     el('div',{className:'hist-stat'},
-      el('div',{className:'hist-stat-lbl',textContent:`Divisão (${periodLbl})`}),
+      el('div',{className:'hist-stat-lbl',textContent:`Delegações (${periodLbl})`}),
       el('div',{className:'hist-stat-val'},
         el('span',{style:'color:var(--gemini)',textContent:`${gPct}%`}),
         el('span',{className:'hint',textContent:' / '}),
         el('span',{style:'color:var(--claude)',textContent:`${cPct}%`})),
-      splitBar),
+      splitBar,
+      el('div',{className:'hint',style:'margin-top:3px',textContent:`${gSteps.length}G · ${cSteps.length}C (sem maestro)`})),
     el('div',{className:'hist-stat'},
-      el('div',{className:'hist-stat-lbl',textContent:'Poupados no Gemini'}),
+      el('div',{className:'hist-stat-lbl',textContent:'Tokens no Gemini'}),
       el('div',{className:'hist-stat-val',style:'color:var(--ok)',textContent:`~${fmtTok(tokPoup)}`}),
-      el('div',{className:'hint',textContent:'tokens fora do Claude'})),
+      el('div',{className:'hint',textContent:'processados fora do Claude'})),
     el('div',{className:'hist-stat'},
-      el('div',{className:'hist-stat-lbl',textContent:'Demandas'}),
-      el('div',{className:'hist-stat-val',textContent:String(sessoes.length)}),
-      el('div',{className:'hint',textContent:'sessões exibidas'})),
+      el('div',{className:'hist-stat-lbl',textContent:'Novos no Claude'}),
+      el('div',{className:'hist-stat-val',style:'color:var(--claude)',textContent:`~${fmtTok(claNovos)}`}),
+      el('div',{className:'hint',textContent:`maestro + subag. (+${fmtTok(claCache)} cache)`})),
     el('div',{className:'hist-stat'},
-      el('div',{className:'hist-stat-lbl',textContent:'Fallbacks / altos'}),
-      el('div',{className:'hist-stat-val',style:'color:var(--warn)',textContent:String(fbs+altos)}),
-      el('div',{className:'hint',textContent:`${fbs} fallback · ${altos} alto`})));
+      el('div',{className:'hist-stat-lbl',textContent:'Saúde'}),
+      el('div',{className:'hist-stat-val',style:`color:${fbs?'var(--warn)':'var(--ok)'}`,textContent:`${fbs} fallback${fbs===1?'':'s'}`}),
+      el('div',{className:'hint',textContent:`${altos} etapa(s) >80k tok`})));
 
   const byModel={};
   for(const st of allVis){
@@ -2550,7 +2587,10 @@ function renderHistorico(){
     });
     seqEl.replaceChildren(...seqNodes);
   }
-  $('hist-warnings').replaceChildren(...(cur.warnings||[]).map(w=>el('div',{className:'info-box heavy',style:'padding:6px 9px;font-size:11px',textContent:'⚠ '+w})));
+  const visWarnings=activeDay==='all'
+    ?(cur.warnings||[])
+    :((cur.warningsByDay&&cur.warningsByDay[activeDay])||[]);
+  $('hist-warnings').replaceChildren(...visWarnings.map(w=>el('div',{className:'info-box heavy',style:'padding:6px 9px;font-size:11px',textContent:'⚠ '+w})));
 
   const ts=$('hist-steps');ts.replaceChildren();
   if(cur.maestro){
