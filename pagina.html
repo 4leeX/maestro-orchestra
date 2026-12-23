@@ -582,10 +582,18 @@ tr:last-child td { border-bottom: 0; }
 .hist-pulse::after { content: ""; position: relative; width: 8px; height: 8px; border-radius: 50%; background: var(--pcol, var(--ok)); }
 .hist-pulse.off::before { display: none; }
 .hist-live-pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 99px; border: 1px solid var(--line); background: var(--card); font-size: 11px; font-weight: 600; color: var(--text); cursor: pointer; }
-.hist-ativos-wrap { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; display: flex; flex-direction: column; gap: 8px; }
-.hist-ativos-wrap[hidden] { display: none; }
-.hist-ativos-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px; }
-.hist-running-ring { position: relative; border-radius: 9px; padding: 1.5px; overflow: hidden; background: color-mix(in srgb, var(--ring-col, var(--gemini)) 16%, var(--line)); }
+.hist-ativos-shell { display: grid; grid-template-rows: 0fr; opacity: 0; transform: translateY(-4px); transition: grid-template-rows .32s cubic-bezier(.22,1,.36,1), opacity .26s ease, transform .32s cubic-bezier(.22,1,.36,1); }
+.hist-ativos-shell.open { grid-template-rows: 1fr; opacity: 1; transform: translateY(0); }
+.hist-ativos-clip { overflow: hidden; }
+.hist-ativos-bar { background: var(--card); border: 1px solid var(--line); border-radius: 8px; font-size: 11.5px; overflow: hidden; }
+.hist-ativos-head { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 11px; background: none; border: none; color: var(--text); cursor: pointer; text-align: left; }
+.hist-ativos-head:hover { background: color-mix(in srgb, var(--card-2) 55%, transparent); }
+.hist-ativos-inline { display: flex; align-items: center; gap: 8px; min-width: 0; overflow: hidden; }
+.hist-ativos-body { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows .26s cubic-bezier(.22,1,.36,1), opacity .22s ease; }
+.hist-ativos-body.open { grid-template-rows: 1fr; opacity: 1; }
+.hist-ativos-body-inner { overflow: hidden; }
+.hist-ativos-detail { padding: 0 11px 8px 28px; font-size: 11.5px; line-height: 1.45; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; text-overflow: ellipsis; }
+.hist-running-ring { position: relative; flex: 1; min-width: 0; border-radius: 9px; padding: 1.5px; overflow: hidden; background: color-mix(in srgb, var(--ring-col, var(--gemini)) 18%, var(--line)); }
 .hist-running-ring::before {
   content: "";
   position: absolute;
@@ -593,7 +601,7 @@ tr:last-child td { border-bottom: 0; }
   background: conic-gradient(from 0deg, transparent 0deg, transparent 210deg, color-mix(in srgb, var(--ring-col, var(--gemini)) 35%, transparent) 290deg, var(--ring-col, var(--gemini)) 350deg, transparent 360deg);
   animation: histSpin 3.6s linear infinite;
 }
-.hist-ativo-card { position: relative; z-index: 1; background: var(--card); border-radius: 7.5px; padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; }
+.hist-running-ring > .hist-step { position: relative; z-index: 1; border: none; border-radius: 7.5px; margin: 0; width: 100%; }
 .hist-day-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-bottom: 8px; }
 .hist-day-tab { font-size: 11px; font-weight: 500; padding: 3px 9px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--muted); cursor: pointer; transition: background .15s, color .15s, border-color .15s; }
 .hist-day-tab:hover { color: var(--text); border-color: var(--line-strong); }
@@ -1067,17 +1075,6 @@ section.view.cat-view.on { flex-direction: row; }
             </div>
           </div>
 
-          <div class="hist-ativos-wrap" id="hist-ativos-wrap" hidden>
-            <div class="row">
-              <span class="kicker" id="hist-ativos-title" style="display:inline-flex;align-items:center;gap:7px">
-                <span class="hist-pulse off" style="--pcol:var(--muted)"></span>
-                Rodando agora (0)
-              </span>
-              <span class="hint mono" id="hist-ativos-meta">verificação local · 0 tokens</span>
-            </div>
-            <div class="hist-ativos-grid" id="hist-ativos-list"></div>
-          </div>
-
           <div class="hist-stats-shell" id="hist-stats-shell">
             <button class="hist-stats-toggle" id="hist-stats-toggle" type="button">
               <span id="hist-stats-arrow" class="hint">▸</span>
@@ -1086,6 +1083,12 @@ section.view.cat-view.on { flex-direction: row; }
             </button>
             <div class="hist-stats-expand" id="hist-stats-expand" hidden>
               <div class="hist-stats" id="hist-stats"></div>
+            </div>
+          </div>
+
+          <div class="hist-ativos-shell" id="hist-ativos-shell" aria-live="polite">
+            <div class="hist-ativos-clip">
+              <div class="hist-ativos-bar" id="hist-ativos-bar"></div>
             </div>
           </div>
           <div class="card" id="hist-models-wrap" hidden style="padding:10px 12px">
@@ -2238,7 +2241,7 @@ $('cat-native').onchange=renderCatalogo;
 const HIST_PERIODS=[['today','Hoje'],['7d','7 dias'],['all','Tudo']];
 const HIST_SUB_FILTERS=[['all','Todos'],['gemini','Gemini'],['claude','Claude'],['err','Alertas']];
 let histData=null,histPeriod='today',histSub='all',histSess=null,histStep=null,histDiasLoaded=1,histModelsOpen=false;
-let histLiveOn=true,histAtivos=[],histLastSig=null,histPollBusy=false,histDayBySess={},histStatsOpen=false;
+let histLiveOn=true,histAtivos=[],histLastSig=null,histPollBusy=false,histDayBySess={},histStatsOpen=false,histAtivoTextOpen=true;
 
 $('hist-stats-toggle').onclick=()=>{
   histStatsOpen=!histStatsOpen;
@@ -2270,34 +2273,37 @@ function fmtElapsed(sec){
   return m?`${m}m ${String(s).padStart(2,'0')}s`:`${s}s`;
 }
 function renderHistAtivos(){
-  const wrap=$('hist-ativos-wrap');
-  const title=$('hist-ativos-title');
-  const list=$('hist-ativos-list');
-  if(!wrap||!title||!list)return;
+  const shell=$('hist-ativos-shell');
+  const bar=$('hist-ativos-bar');
+  if(!shell||!bar)return;
   if(!histAtivos.length){
-    wrap.hidden=true;
-    list.replaceChildren();
+    shell.classList.remove('open');
     return;
   }
-  wrap.hidden=false;
-  title.replaceChildren(
-    el('span',{className:'hist-pulse',style:'--pcol:var(--gemini)'}),
-    document.createTextNode(`Rodando agora (${histAtivos.length})`));
-  list.replaceChildren(...histAtivos.map(a=>{
-    const col=a.side==='gemini'?'var(--gemini)':'var(--claude)';
-    const card=el('div',{className:'hist-ativo-card'},
-      el('div',{className:'row'},
-        el('div',{style:'display:flex;align-items:center;gap:6px;min-width:0'},
-          el('span',{className:'hist-pulse',style:`--pcol:${col}`}),
-          el('b',{textContent:a.agent}),
-          el('span',{className:`tag ${a.side==='gemini'?'gemini':'claude'}`,textContent:a.side==='gemini'?'Gemini':'Claude'})),
-        el('span',{className:'mono hint',textContent:fmtElapsed(a.elapsedS)})),
-      el('div',{className:'hint',style:'overflow:hidden;text-overflow:ellipsis;white-space:nowrap',textContent:a.ask||'—'}),
-      el('div',{className:'row mono hint',style:'font-size:10.5px'},
-        el('span',{textContent:a.model}),
-        el('span',{textContent:a.projeto||''})));
-    return el('div',{className:'hist-running-ring',style:`--ring-col:${col}`},card);
-  }));
+  const a=histAtivos[0];
+  const extra=histAtivos.length>1?` (+${histAtivos.length-1} outro${histAtivos.length>2?'s':''})`:'';
+  const col=a.side==='gemini'?'var(--gemini)':'var(--claude)';
+  const arrow=el('span',{className:'hint',textContent:histAtivoTextOpen?'▾':'▸'});
+  const body=el('div',{className:`hist-ativos-body${histAtivoTextOpen?' open':''}`},
+    el('div',{className:'hist-ativos-body-inner'},
+      el('div',{className:'hist-ativos-detail',textContent:(a.ask||'em execução…')+extra})));
+  const head=el('button',{type:'button',className:'hist-ativos-head'},
+    el('div',{className:'hist-ativos-inline'},
+      arrow,
+      el('span',{className:'hist-pulse',style:`--pcol:${col}`}),
+      el('span',{className:'hint',style:'font-weight:600;white-space:nowrap',textContent:`Rodando agora (${histAtivos.length})`}),
+      el('span',{style:'color:var(--line)',textContent:'|'}),
+      el('b',{style:'white-space:nowrap',textContent:a.agent}),
+      el('span',{className:`tag ${a.side==='gemini'?'gemini':'claude'}`,textContent:a.side==='gemini'?'Gemini':'Claude'}),
+      el('span',{className:'mono hint',style:'font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap',textContent:a.model||''})),
+    el('span',{className:'mono hint',style:'white-space:nowrap',textContent:fmtElapsed(a.elapsedS)}));
+  head.onclick=()=>{
+    histAtivoTextOpen=!histAtivoTextOpen;
+    body.classList.toggle('open',histAtivoTextOpen);
+    arrow.textContent=histAtivoTextOpen?'▾':'▸';
+  };
+  bar.replaceChildren(head,body);
+  shell.classList.add('open');
 }
 function _histTabActive(){
   return $('view-historico')?.classList.contains('on')&&!document.hidden;
@@ -2331,7 +2337,12 @@ $('hist-live-btn').onclick=()=>{
 };
 setInterval(()=>{
   if(!histLiveOn||!_histTabActive()||!histAtivos.length)return;
-  histAtivos.forEach(a=>{a.elapsedS=(a.elapsedS||0)+1});
+  histAtivos.forEach(a=>{
+    a.elapsedS=(a.elapsedS||0)+1;
+    document.querySelectorAll(`[data-elapsed-id="${a.id}"]`).forEach(n=>{
+      n.textContent=`rodando · ${fmtElapsed(a.elapsedS)}`;
+    });
+  });
   renderHistAtivos();
 },1000);
 setInterval(()=>{pollHistAtivos()},3000);
@@ -2606,26 +2617,58 @@ function renderHistorico(){
     mBox.onclick=()=>{histStep=mId;renderHistorico()};
     ts.append(el('div',{className:'hist-rail-item'},el('span',{className:'hist-rail-dot maestro',textContent:'M'}),mBox));
   }
+  const matchedAtivos=new Set();
   visibleSteps.forEach((st,i)=>{
     const totTok=(st.inTok||0)+(st.outTok||0);
     const gastoAlto=totTok>80000||(st.durS||0)>120;
     const modShort=(st.model||st.side).replace(/^gemini-(4-)?/,'');
     const dotCls=st.status==='ok'?st.side:'bad';
+    const stAsk=(st.ask||'').toLowerCase().slice(0,28);
+    const liveMatch=histAtivos.find(a=>!matchedAtivos.has(a.id)&&a.side===st.side&&a.agent===st.agent&&(!stAsk||!a.ask||(a.ask.toLowerCase().includes(stAsk)||stAsk.includes(a.ask.toLowerCase().slice(0,20)))));
+    if(liveMatch)matchedAtivos.add(liveMatch.id);
     const rightTags=el('div',{style:'display:flex;gap:4px;align-items:center'});
-    if(gastoAlto)rightTags.append(el('span',{className:'tag oposto',title:'Etapa acima de 80k tokens ou 2 min',textContent:'⚠ alto'}));
-    rightTags.append(st.status==='ok'
-      ?el('span',{className:'tag auto',textContent:'ok'})
-      :el('span',{className:'tag bad',textContent:st.status==='fallback'?'fallback':'erro'}));
+    if(liveMatch){
+      const col=liveMatch.side==='gemini'?'var(--gemini)':'var(--claude)';
+      rightTags.append(el('span',{className:`tag ${liveMatch.side}`,style:'display:inline-flex;align-items:center;gap:5px'},
+        el('span',{className:'hist-pulse',style:`--pcol:${col};width:6px;height:6px`}),
+        el('span',{'data-elapsed-id':liveMatch.id,textContent:`rodando · ${fmtElapsed(liveMatch.elapsedS)}`})));
+    }else{
+      if(gastoAlto)rightTags.append(el('span',{className:'tag oposto',title:'Etapa acima de 80k tokens ou 2 min',textContent:'⚠ alto'}));
+      rightTags.append(st.status==='ok'
+        ?el('span',{className:'tag auto',textContent:'ok'})
+        :el('span',{className:'tag bad',textContent:st.status==='fallback'?'fallback':'erro'}));
+    }
     const box=el('div',{className:`hist-step${st.id===histStep?' sel':''}`},
       el('div',{className:'row'},
         el('div',{style:'display:flex;gap:6px;align-items:center;flex-wrap:wrap'},
           el('b',{style:'font-size:12px',textContent:st.agent}),
           el('span',{className:`tag ${st.side}`,textContent:modShort})),
         rightTags),
-      el('div',{className:'hint mono',style:'margin-top:4px',textContent:`${st.durS?`${st.durS}s · `:''}${fmtTok(totTok)} tok${st.cacheTok?` (+${fmtTok(st.cacheTok)} cache)`:''}`}));
+      el('div',{className:'hint mono',style:'margin-top:4px',textContent:liveMatch?`${liveMatch.ask||'em execução…'}`:`${st.durS?`${st.durS}s · `:''}${fmtTok(totTok)} tok${st.cacheTok?` (+${fmtTok(st.cacheTok)} cache)`:''}`}));
     box.onclick=()=>{histStep=st.id;renderHistorico()};
-    ts.append(el('div',{className:'hist-rail-item'},el('span',{className:`hist-rail-dot ${dotCls}`,textContent:String(i+1)}),box));
+    const node=liveMatch
+      ?el('div',{className:'hist-running-ring',style:`--ring-col:var(--${liveMatch.side==='gemini'?'gemini':'claude'})`},box)
+      :box;
+    ts.append(el('div',{className:'hist-rail-item'},el('span',{className:`hist-rail-dot ${dotCls}`,textContent:String(i+1)}),node));
   });
+  // Se houver agente rodando ainda sem etapa gravada na sessão atual (mais recente), mostra no fim do pipe
+  if(sessoes[0]&&cur.id===sessoes[0].id&&(activeDay==='all'||activeDay===dayKeys[0])){
+    histAtivos.forEach(a=>{
+      if(matchedAtivos.has(a.id))return;
+      const col=a.side==='gemini'?'var(--gemini)':'var(--claude)';
+      const box=el('div',{className:'hist-step'},
+        el('div',{className:'row'},
+          el('div',{style:'display:flex;gap:6px;align-items:center;flex-wrap:wrap'},
+            el('b',{style:'font-size:12px',textContent:a.agent}),
+            el('span',{className:`tag ${a.side}`,textContent:(a.model||a.side).replace(/^gemini-(4-)?/,'')})),
+          el('span',{className:`tag ${a.side}`,style:'display:inline-flex;align-items:center;gap:5px'},
+            el('span',{className:'hist-pulse',style:`--pcol:${col};width:6px;height:6px`}),
+            el('span',{'data-elapsed-id':a.id,textContent:`rodando · ${fmtElapsed(a.elapsedS)}`}))),
+        el('div',{className:'hint mono',style:'margin-top:4px',textContent:`${a.ask||'em execução…'}`}));
+      const ring=el('div',{className:'hist-running-ring',style:`--ring-col:${col}`},box);
+      ts.append(el('div',{className:'hist-rail-item'},el('span',{className:`hist-rail-dot ${a.side}`,textContent:'●'}),ring));
+    });
+  }
   renderHistIns();
 }
 function renderHistIns(){
