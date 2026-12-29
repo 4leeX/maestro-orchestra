@@ -611,6 +611,18 @@ tr:last-child td { border-bottom: 0; }
 .hist-seq-pill.gemini { background: color-mix(in srgb, var(--gemini) 14%, transparent); color: var(--gemini); }
 .hist-seq-pill.claude { background: color-mix(in srgb, var(--claude) 14%, transparent); color: var(--claude); }
 .hist-seq-pill.warn { border-color: var(--warn); }
+#view-historico.cat-view.on { display: block; }
+.hist-dur-bar { height: 3px; border-radius: 99px; background: var(--track); overflow: hidden; margin-top: 6px; }
+.hist-dur-bar > i { display: block; height: 100%; border-radius: 99px; opacity: .72; }
+.hist-par-box { border: 1px solid var(--line); border-radius: 9px; background: color-mix(in srgb, var(--card-2) 45%, transparent); padding: 7px 8px; }
+.hist-par-head { width: 100%; background: none; border: none; color: var(--text); display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11.5px; cursor: pointer; padding: 2px 3px; text-align: left; }
+.hist-par-head:hover { color: var(--text); opacity: .92; }
+.hist-par-items { display: flex; flex-direction: column; gap: 7px; margin-top: 8px; }
+.hist-drawer-bg { position: fixed; inset: 0; background: rgba(0,0,0,.42); opacity: 0; pointer-events: none; transition: opacity .22s ease; z-index: 60; }
+.hist-drawer-bg.open { opacity: 1; pointer-events: auto; }
+.hist-drawer { position: fixed; top: 0; right: 0; height: 100vh; width: min(410px, 94vw); background: var(--card); border-left: 1px solid var(--line); box-shadow: var(--shadow); transform: translateX(100%); transition: transform .26s cubic-bezier(.22,1,.36,1); z-index: 70; display: flex; flex-direction: column; }
+.hist-drawer.open { transform: translateX(0); }
+.hist-drawer .ins-body { overflow-y: auto; flex: 1; }
 .hist-stats-shell { background: var(--card); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
 .hist-stats-toggle { width: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 8px 12px; background: none; border: none; color: var(--text); font-size: 12px; cursor: pointer; text-align: left; }
 .hist-stats-toggle:hover { background: color-mix(in srgb, var(--card-2) 55%, transparent); }
@@ -1065,9 +1077,10 @@ section.view.cat-view.on { flex-direction: row; }
               <div class="subtabs" id="hist-period-tabs"></div>
             </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
-              <button class="hist-live-pill" id="hist-live-btn" type="button" title="Clique para pausar ou retomar a atualização automática">
+              <button class="hist-live-pill" id="hist-live-btn" type="button" title="Clique para pausar ou retomar a atualização em tempo real">
                 <span class="hist-pulse" id="hist-live-dot" style="--pcol:var(--ok)"></span>
-                <span id="hist-live-lbl">Ao vivo · 3s</span>
+                <span id="hist-live-lbl">Ao vivo · SSE</span>
+                <span class="mono hint" id="hist-live-age" style="font-size:10px"></span>
               </button>
               <button class="btn sm" id="hist-models-btn" type="button">▾ Modelos</button>
               <button class="btn sm" id="hist-refresh" type="button">↻ Atualizar</button>
@@ -1098,7 +1111,17 @@ section.view.cat-view.on { flex-direction: row; }
           <div class="hist-cols">
             <div style="display:flex;flex-direction:column;gap:8px">
               <input id="hist-search" type="text" placeholder="Buscar sessão...">
-              <div class="pills" id="hist-filters"></div>
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:space-between">
+                <div class="pills" id="hist-filters"></div>
+                <select id="hist-agent-filter" style="font-size:11px;padding:4px 7px;max-width:130px">
+                  <option value="all">Qualquer agente</option>
+                  <option value="explorer">explorer</option>
+                  <option value="implementer">implementer</option>
+                  <option value="test-runner">test-runner</option>
+                  <option value="reviewer">reviewer</option>
+                  <option value="verifier">verifier</option>
+                </select>
+              </div>
               <div id="hist-sessions" style="display:flex;flex-direction:column;gap:7px"></div>
             </div>
             <div class="hist-tl-card" id="hist-tl-card">
@@ -1117,13 +1140,17 @@ section.view.cat-view.on { flex-direction: row; }
           </div>
         </div>
 
-        <aside class="cat-ins">
+        <div class="hist-drawer-bg" id="hist-drawer-bg"></div>
+        <aside class="hist-drawer" id="hist-drawer" aria-label="Detalhes da etapa">
           <div class="ins-head">
             <div style="min-width:0">
               <div class="kicker" id="hist-ins-side">Etapa</div>
               <div class="ins-title" id="hist-ins-agent">—</div>
             </div>
-            <span class="tag muted" id="hist-ins-status">—</span>
+            <div style="display:flex;align-items:center;gap:6px">
+              <span class="tag muted" id="hist-ins-status">—</span>
+              <button class="btn sm" id="hist-drawer-close" type="button" title="Fechar (Esc)">✕</button>
+            </div>
           </div>
           <div class="ins-body" id="hist-ins-body"><p class="hint" style="margin:0">Selecione uma etapa na linha do tempo.</p></div>
         </aside>
@@ -2242,6 +2269,59 @@ const HIST_PERIODS=[['today','Hoje'],['7d','7 dias'],['all','Tudo']];
 const HIST_SUB_FILTERS=[['all','Todos'],['gemini','Gemini'],['claude','Claude'],['err','Alertas']];
 let histData=null,histPeriod='today',histSub='all',histSess=null,histStep=null,histDiasLoaded=1,histModelsOpen=false;
 let histLiveOn=true,histAtivos=[],histLastSig=null,histPollBusy=false,histDayBySess={},histStatsOpen=false,histAtivoTextOpen=true;
+let histEventSrc=null,histStreamPasta=null,histLastUpdateMs=Date.now(),histDrawerOpen=false,histParOpen=new Set();
+
+function openHistDrawer(){
+  histDrawerOpen=true;
+  $('hist-drawer')?.classList.add('open');
+  $('hist-drawer-bg')?.classList.add('open');
+}
+function closeHistDrawer(){
+  histDrawerOpen=false;
+  $('hist-drawer')?.classList.remove('open');
+  $('hist-drawer-bg')?.classList.remove('open');
+}
+$('hist-drawer-close').onclick=closeHistDrawer;
+$('hist-drawer-bg').onclick=closeHistDrawer;
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&histDrawerOpen)closeHistDrawer()});
+
+function closeHistStream(){
+  if(histEventSrc){try{histEventSrc.close()}catch(_){} histEventSrc=null; histStreamPasta=null;}
+}
+function connectHistStream(){
+  if(!histLiveOn||!_histTabActive()){closeHistStream();return;}
+  const pasta=$('hist-proj')?.value||'';
+  if(!pasta){closeHistStream();return;}
+  if(histEventSrc&&histStreamPasta===pasta)return;
+  closeHistStream();
+  histStreamPasta=pasta;
+  const url=`/historico/stream?token=${encodeURIComponent('__TOKEN__')}&pasta=${encodeURIComponent(pasta)}`;
+  try{
+    const es=new EventSource(url);
+    histEventSrc=es;
+    $('hist-live-lbl').textContent='Ao vivo · SSE';
+    es.onmessage=ev=>{
+      histLastUpdateMs=Date.now();
+      try{
+        const r=JSON.parse(ev.data||'{}');
+        histAtivos=r.ativos||[];
+        renderHistAtivos();
+        if(r.changed){
+          histLastSig=r.sig;
+          carregarHistorico({silent:true});
+        }else if(r.sig&&!histLastSig){
+          histLastSig=r.sig;
+        }
+      }catch(_){}
+    };
+    es.onerror=()=>{
+      closeHistStream();
+      if(histLiveOn&&_histTabActive())$('hist-live-lbl').textContent='Ao vivo · poll';
+    };
+  }catch(_){
+    $('hist-live-lbl').textContent='Ao vivo · poll';
+  }
+}
 
 $('hist-stats-toggle').onclick=()=>{
   histStatsOpen=!histStatsOpen;
@@ -2333,10 +2413,16 @@ $('hist-live-btn').onclick=()=>{
   $('hist-live-dot').className=`hist-pulse${histLiveOn?'':' off'}`;
   $('hist-live-dot').style.setProperty('--pcol',histLiveOn?'var(--ok)':'var(--muted)');
   $('hist-live-lbl').textContent=histLiveOn?'Ao vivo · 3s':'Pausado';
-  if(histLiveOn)pollHistAtivos();
+  if(histLiveOn){connectHistStream();pollHistAtivos();}else{closeHistStream();}
 };
 setInterval(()=>{
-  if(!histLiveOn||!_histTabActive()||!histAtivos.length)return;
+  if(!_histTabActive())return;
+  const ageEl=$('hist-live-age');
+  if(ageEl&&histLiveOn){
+    const s=Math.max(0,Math.floor((Date.now()-histLastUpdateMs)/1000));
+    ageEl.textContent=`há ${s}s`;
+  }
+  if(!histLiveOn||!histAtivos.length)return;
   histAtivos.forEach(a=>{
     a.elapsedS=(a.elapsedS||0)+1;
     document.querySelectorAll(`[data-elapsed-id="${a.id}"]`).forEach(n=>{
@@ -2345,7 +2431,10 @@ setInterval(()=>{
   });
   renderHistAtivos();
 },1000);
-setInterval(()=>{pollHistAtivos()},3000);
+setInterval(()=>{
+  if(!histLiveOn||!_histTabActive()){closeHistStream();return;}
+  if(!histEventSrc)pollHistAtivos();
+},3000);
 
 function histDiasFor(p){
   return p==='today'?1:(p==='7d'?7:null);
@@ -2399,15 +2488,34 @@ async function carregarHistorico(opts={}){
   }
   const dias=histDiasFor(histPeriod);
   histDiasLoaded=dias;
-  if(!silent)$('hist-sessions').replaceChildren(el('div',{className:'cat-empty',textContent:'Lendo sessões e logs…'}));
+  const cacheKey=`maestro.histCache:${pasta}:${dias??'all'}`;
+  if(!silent){
+    try{
+      const raw=localStorage.getItem(cacheKey);
+      if(raw){
+        histData=JSON.parse(raw);
+        if(!histSess||!histData.sessoes.some(s=>s.id===histSess)){
+          histSess=histData.sessoes[0]?.id||null;
+          histStep=null;
+        }
+        renderHistorico();
+      }else{
+        $('hist-sessions').replaceChildren(el('div',{className:'cat-empty',textContent:'Lendo sessões e logs…'}));
+      }
+    }catch(_){
+      $('hist-sessions').replaceChildren(el('div',{className:'cat-empty',textContent:'Lendo sessões e logs…'}));
+    }
+  }
   try{
     histData=await api('/historico',{pasta,dias});
+    histLastUpdateMs=Date.now();
+    try{localStorage.setItem(cacheKey,JSON.stringify(histData))}catch(_){}
     if(!histSess||!histData.sessoes.some(s=>s.id===histSess)){
       histSess=histData.sessoes[0]?.id||null;
-      histStep=histData.sessoes[0]?.steps[0]?.id||null;
+      histStep=null;
     }
     renderHistorico();
-    if(!silent)pollHistAtivos();
+    if(!silent){connectHistStream();pollHistAtivos();}
   }catch(e){
     if(!silent){
       histData=null;
@@ -2630,11 +2738,15 @@ function renderHistorico(){
           el('span',{className:'tag claude',textContent:cur.maestro.model})),
         el('span',{className:'tag claude',textContent:'maestro'})),
       el('div',{className:'hint mono',style:'margin-top:4px',textContent:`sessão principal · ${fmtTok(mTok)} novos${cur.maestro.cacheTok?` (+${fmtTok(cur.maestro.cacheTok)} cache)`:''}`}));
-    mBox.onclick=()=>{histStep=mId;renderHistorico()};
+    mBox.onclick=()=>{histStep=mId;openHistDrawer();renderHistorico()};
     ts.append(el('div',{className:'hist-rail-item'},el('span',{className:'hist-rail-dot maestro',textContent:'M'}),mBox));
   }
+  const agFilter=$('hist-agent-filter')?.value||'all';
+  const filteredSteps=agFilter==='all'?visibleSteps:visibleSteps.filter(x=>x.agent===agFilter);
+  const maxDur=Math.max(10,...filteredSteps.map(x=>Number(x.durS||0)));
   const matchedAtivos=new Set();
-  visibleSteps.forEach((st,i)=>{
+
+  function _buildStepNode(st, numLabel){
     const totTok=(st.inTok||0)+(st.outTok||0);
     const gastoAlto=totTok>80000||(st.durS||0)>120;
     const modShort=(st.model||st.side).replace(/^gemini-(4-)?/,'');
@@ -2654,19 +2766,56 @@ function renderHistorico(){
         ?el('span',{className:'tag auto',textContent:'ok'})
         :el('span',{className:'tag bad',textContent:st.status==='fallback'?'fallback':'erro'}));
     }
-    const box=el('div',{className:`hist-step${st.id===histStep?' sel':''}`},
+    const durPct=Math.max(4,Math.min(100,Math.round(((st.durS||0)/maxDur)*100)));
+    const box=el('div',{className:`hist-step${st.id===histStep&&histDrawerOpen?' sel':''}`},
       el('div',{className:'row'},
         el('div',{style:'display:flex;gap:6px;align-items:center;flex-wrap:wrap'},
           el('b',{style:'font-size:12px',textContent:st.agent}),
           el('span',{className:`tag ${st.side}`,textContent:modShort})),
         rightTags),
-      el('div',{className:'hint mono',style:'margin-top:4px',textContent:liveMatch?`${liveMatch.ask||'em execução…'}`:`${st.durS?`${st.durS}s · `:''}${fmtTok(totTok)} tok${st.cacheTok?` (+${fmtTok(st.cacheTok)} cache)`:''}`}));
-    box.onclick=()=>{histStep=st.id;renderHistorico()};
+      el('div',{className:'hint mono',style:'margin-top:4px',textContent:liveMatch?`${liveMatch.ask||'em execução…'}`:`${st.durS?`${st.durS}s · `:''}${fmtTok(totTok)} tok${st.cacheTok?` (+${fmtTok(st.cacheTok)} cache)`:''}`}),
+      !liveMatch&&st.durS?el('div',{className:'hist-dur-bar'},el('i',{style:`width:${durPct}%;background:var(--${st.side==='gemini'?'gemini':'claude'})`})):'');
+    box.onclick=()=>{histStep=st.id;openHistDrawer();renderHistorico()};
     const node=liveMatch
       ?el('div',{className:'hist-running-ring',style:`--ring-col:var(--${liveMatch.side==='gemini'?'gemini':'claude'})`},box)
       :box;
-    ts.append(el('div',{className:'hist-rail-item'},el('span',{className:`hist-rail-dot ${dotCls}`,textContent:String(i+1)}),node));
-  });
+    return el('div',{className:'hist-rail-item'},el('span',{className:`hist-rail-dot ${dotCls}`,textContent:numLabel}),node);
+  }
+
+  // Agrupa etapas consecutivas iguais (ex.: 5× implementer em paralelo)
+  let idx=0;
+  while(idx<filteredSteps.length){
+    const first=filteredSteps[idx];
+    let end=idx+1;
+    while(end<filteredSteps.length&&filteredSteps[end].agent===first.agent&&filteredSteps[end].side===first.side){
+      end++;
+    }
+    const run=filteredSteps.slice(idx,end);
+    if(run.length>=2){
+      const gKey=`${cur.id}:${activeDay}:${idx}:${first.agent}`;
+      const isOpen=histParOpen.has(gKey);
+      const maxD=Math.max(...run.map(x=>Number(x.durS||0)));
+      const gBox=el('div',{className:'hist-par-box'});
+      const gHead=el('button',{type:'button',className:'hist-par-head'},
+        el('span',{style:'display:flex;align-items:center;gap:7px'},
+          el('span',{className:'hint',textContent:isOpen?'▾':'▸'}),
+          el('span',{style:`width:8px;height:8px;border-radius:50%;background:var(--${first.side==='gemini'?'gemini':'claude'})`}),
+          el('b',{textContent:`${run.length}× ${first.agent} em paralelo`}),
+          el('span',{className:'hint mono',textContent:(first.model||first.side).replace(/^gemini-(4-)?/,'')})),
+        el('span',{className:'hint mono',textContent:maxD?`máx ${maxD}s`:`${run.length} etapas`}));
+      gHead.onclick=()=>{if(histParOpen.has(gKey))histParOpen.delete(gKey);else histParOpen.add(gKey);renderHistorico()};
+      gBox.append(gHead);
+      if(isOpen){
+        const itemsBox=el('div',{className:'hist-par-items'});
+        run.forEach((st,j)=>itemsBox.append(_buildStepNode(st,String(idx+j+1))));
+        gBox.append(itemsBox);
+      }
+      ts.append(gBox);
+    }else{
+      ts.append(_buildStepNode(first,String(idx+1)));
+    }
+    idx=end;
+  }
   // Se houver agente rodando ainda sem etapa gravada na sessão atual (mais recente), mostra no fim do pipe
   if(sessoes[0]&&cur.id===sessoes[0].id&&(activeDay==='all'||activeDay===dayKeys[0])){
     histAtivos.forEach(a=>{
@@ -2733,12 +2882,22 @@ function renderHistIns(){
       el('p',{style:'margin:0;font-size:12px;line-height:1.5',textContent:st.ask||'—'})),
     el('div',{className:'hist-ins-sec'},
       el('span',{className:'kicker',textContent:'Resposta'}),
-      el('p',{className:'ins-desc',textContent:st.res||'—'})));
+      el('p',{className:'ins-desc',textContent:st.res||'—'})),
+    el('div',{style:'padding-top:6px;border-top:1px solid var(--line);display:flex;gap:6px'},
+      (()=>{
+        const b=el('button',{className:'btn sm',type:'button',textContent:'Copiar pedido/erro'});
+        b.onclick=async()=>{
+          const txt=`[${st.side} · ${st.agent} · ${st.status}]\nPedido: ${st.ask||''}\nResposta: ${st.res||''}`;
+          try{await navigator.clipboard.writeText(txt);toastAviso('Copiado ✔')}catch(_){toastAviso('Não foi possível copiar',true)}
+        };
+        return b;
+      })()));
 }
 $('hist-proj').onchange=()=>{
   try{localStorage.setItem('maestro.histProj',$('hist-proj').value||'')}catch(_){}
-  histSess=null;histStep=null;carregarHistorico();
+  histSess=null;histStep=null;closeHistDrawer();closeHistStream();carregarHistorico();
 };
+$('hist-agent-filter').onchange=renderHistorico;
 $('hist-refresh').onclick=carregarHistorico;
 $('hist-search').oninput=renderHistorico;
 $('hist-clean').onclick=async()=>{

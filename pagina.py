@@ -51,6 +51,47 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(200, orq.measure_all(incluir_claude=False))
         elif self.path == "/catalogo":
             self.reply(200, catalogo.list_all())
+        elif self.path.startswith("/historico/stream"):
+            from urllib.parse import parse_qs, urlparse
+            import time
+            parsed = urlparse(self.path)
+            qs = parse_qs(parsed.query)
+            tok = qs.get("token", [""])[0]
+            if self.headers.get("Host") != f"127.0.0.1:{PORT}" or tok != TOKEN:
+                return self.reply(403, {"erro": "acesso negado"})
+            pasta_q = qs.get("pasta", [""])[0] or None
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("Connection", "keep-alive")
+            self.end_headers()
+            last_sig = None
+            last_ativos_json = None
+            try:
+                for _ in range(180):  # ~3 min por conexão; EventSource reconecta sozinho
+                    info = historico.list_active(pasta_q)
+                    cur_sig = info.get("sig")
+                    cur_ativos_json = json.dumps(info.get("ativos") or [], ensure_ascii=False)
+                    if cur_sig != last_sig or cur_ativos_json != last_ativos_json:
+                        payload = json.dumps(
+                            {
+                                "ativos": info.get("ativos") or [],
+                                "sig": cur_sig,
+                                "changed": last_sig is not None and cur_sig != last_sig,
+                                "ultimoProjeto": info.get("ultimoProjeto"),
+                            },
+                            ensure_ascii=False,
+                        )
+                        self.wfile.write(f"data: {payload}\n\n".encode("utf-8"))
+                        self.wfile.flush()
+                        last_sig = cur_sig
+                        last_ativos_json = cur_ativos_json
+                    else:
+                        self.wfile.write(b": ping\n\n")
+                        self.wfile.flush()
+                    time.sleep(1.0)
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
+                return
         elif self.path == "/historico/ultimos":
             self.reply(200, historico.last_used())
         elif self.path.startswith("/sessoes/agy"):

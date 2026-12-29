@@ -18,6 +18,7 @@ def _active_file():
 
 
 _SESSION_CACHE = {}  # (path_str, folder_norm) -> (mtime_ns, size, session_dict_or_None)
+_PROJ_DIRS_CACHE = {}  # folder_norm -> (ts, [Path, ...])
 
 
 def _pid_alive(pid):
@@ -48,8 +49,33 @@ def _pid_alive(pid):
         return False
 
 
+def _project_claude_dirs(folder_norm):
+    """Retorna apenas as pastas em ~/.claude/projects que pertencem a `folder_norm` (cache 30s)."""
+    base = _claude_projects_dir()
+    if not base.is_dir():
+        return []
+    if not folder_norm:
+        return [d for d in base.iterdir() if d.is_dir()]
+    now = datetime.now(timezone.utc).timestamp()
+    cached = _PROJ_DIRS_CACHE.get(folder_norm)
+    if cached and (now - cached[0]) < 30:
+        return cached[1]
+    proj_name = Path(folder_norm).name.lower()
+    matched = []
+    for d in base.iterdir():
+        if not d.is_dir():
+            continue
+        if proj_name and proj_name in d.name.lower():
+            matched.append(d)
+    # Fallback seguro se nenhum nome de pasta casar (ex.: pasta renomeada/link)
+    if not matched:
+        matched = [d for d in base.iterdir() if d.is_dir()]
+    _PROJ_DIRS_CACHE[folder_norm] = (now, matched)
+    return matched
+
+
 def _latest_sig(folder_norm):
-    """Assinatura rápida (0 parsing) para saber se algum log mudou desde o último poll."""
+    """Assinatura rápida (0 parsing) apenas do projeto selecionado."""
     parts = []
     hf = _history_file()
     if hf.exists():
@@ -58,11 +84,17 @@ def _latest_sig(folder_norm):
             parts.append(f"h:{st.st_mtime_ns}:{st.st_size}")
         except OSError:
             pass
-    base = _claude_projects_dir()
-    if base.is_dir():
-        newest_mt = 0
-        newest_sz = 0
-        for p in base.rglob("*.jsonl"):
+    af = _active_file()
+    if af.exists():
+        try:
+            st = af.stat()
+            parts.append(f"a:{st.st_mtime_ns}:{st.st_size}")
+        except OSError:
+            pass
+    newest_mt = 0
+    newest_sz = 0
+    for d in _project_claude_dirs(folder_norm):
+        for p in d.rglob("*.jsonl"):
             if "subagents" in p.parts:
                 continue
             try:
@@ -72,7 +104,7 @@ def _latest_sig(folder_norm):
             if st.st_mtime_ns > newest_mt:
                 newest_mt = st.st_mtime_ns
                 newest_sz = st.st_size
-        parts.append(f"c:{newest_mt}:{newest_sz}")
+    parts.append(f"c:{newest_mt}:{newest_sz}")
     return "|".join(parts)
 
 
@@ -119,11 +151,10 @@ def list_active(folder=None):
         except (OSError, ValueError):
             pass
 
-    # 2. Claude Code subagentes modificados nos últimos 30s (filtrados pelo projeto!)
-    base = _claude_projects_dir()
-    if base.is_dir():
-        cutoff = now.timestamp() - 30
-        for p in base.rglob("*.jsonl"):
+    # 2. Claude Code subagentes modificados nos últimos 30s (varre apenas pastas do projeto!)
+    cutoff = now.timestamp() - 30
+    for d in _project_claude_dirs(folder_norm):
+        for p in d.rglob("*.jsonl"):
             if "subagents" not in p.parts:
                 continue
             try:
