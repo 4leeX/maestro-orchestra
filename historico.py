@@ -119,7 +119,7 @@ def list_active(folder=None):
         except (OSError, ValueError):
             pass
 
-    # 2. Claude Code subagentes modificados nos últimos 30s
+    # 2. Claude Code subagentes modificados nos últimos 30s (filtrados pelo projeto!)
     base = _claude_projects_dir()
     if base.is_dir():
         cutoff = now.timestamp() - 30
@@ -131,6 +131,39 @@ def list_active(folder=None):
             except OSError:
                 continue
             if st.st_mtime < cutoff:
+                continue
+            # Descobre o cwd do subagente (ou da sessão pai) para não vazar entre projetos
+            sub_cwd = ""
+            try:
+                with p.open("r", encoding="utf-8", errors="replace") as fh:
+                    for _ in range(15):
+                        ln = fh.readline()
+                        if not ln:
+                            break
+                        if '"cwd"' in ln:
+                            obj = json.loads(ln)
+                            if obj.get("cwd"):
+                                sub_cwd = str(obj["cwd"])
+                                break
+            except (OSError, ValueError):
+                pass
+            if not sub_cwd:
+                parent_jsonl = p.parent.parent.with_suffix(".jsonl")
+                if parent_jsonl.exists():
+                    try:
+                        with parent_jsonl.open("r", encoding="utf-8", errors="replace") as fh:
+                            for _ in range(15):
+                                ln = fh.readline()
+                                if not ln:
+                                    break
+                                if '"cwd"' in ln:
+                                    obj = json.loads(ln)
+                                    if obj.get("cwd"):
+                                        sub_cwd = str(obj["cwd"])
+                                        break
+                    except (OSError, ValueError):
+                        pass
+            if folder_norm and sub_cwd and not _same_dir(sub_cwd, folder_norm):
                 continue
             meta_path = p.with_suffix(".meta.json")
             agent_name = "subagente"
@@ -145,18 +178,69 @@ def list_active(folder=None):
                 except (OSError, ValueError):
                     pass
             elapsed = max(0, int(now.timestamp() - st.st_ctime)) if hasattr(st, "st_ctime") else 0
+            proj_label = Path(sub_cwd).name if sub_cwd else (p.parent.parent.parent.name if len(p.parts) >= 4 else "Claude Code")
             ativos.append({
                 "id": f"cs-{p.stem[:10]}",
                 "side": "claude",
                 "agent": agent_name,
                 "model": model_name,
-                "projeto": p.parent.parent.parent.name if len(p.parts) >= 4 else "Claude Code",
+                "projeto": proj_label,
                 "ask": desc or p.stem,
                 "elapsedS": elapsed,
                 "inicio": datetime.fromtimestamp(st.st_mtime, tz=timezone.utc).isoformat(),
             })
 
-    return {"ativos": ativos, "sig": _latest_sig(folder_norm)}
+    return {"ativos": ativos, "sig": _latest_sig(folder_norm), "ultimoProjeto": last_project()}
+
+
+def last_project():
+    """Retorna o projeto cadastrado com agente ativo agora, ou o último projeto usado no histórico Gemini."""
+    registered = list(orq.load().get("projetos", {}).keys())
+    if not registered:
+        return None
+
+    def _match(raw_path):
+        if not raw_path:
+            return None
+        for reg in registered:
+            if _same_dir(raw_path, reg):
+                return reg
+        return None
+
+    # 1. Agente Gemini rodando agora
+    af = _active_file()
+    if af.exists():
+        try:
+            raw = json.loads(af.read_text(encoding="utf-8", errors="replace"))
+            if isinstance(raw, dict):
+                items = [v for v in raw.values() if isinstance(v, dict) and _pid_alive(v.get("pid"))]
+                items.sort(key=lambda x: x.get("inicio") or "", reverse=True)
+                for it in items:
+                    hit = _match(it.get("projeto"))
+                    if hit:
+                        return hit
+        except (OSError, ValueError):
+            pass
+
+    # 2. Último registro em orquestrador-historico.jsonl
+    hf = _history_file()
+    if hf.exists():
+        try:
+            lines = hf.read_text(encoding="utf-8", errors="replace").splitlines()
+            for ln in reversed(lines):
+                if not ln.strip():
+                    continue
+                try:
+                    e = json.loads(ln)
+                except ValueError:
+                    continue
+                hit = _match(e.get("projeto"))
+                if hit:
+                    return hit
+        except OSError:
+            pass
+
+    return registered[0]
 
 
 def _claude_projects_dir():

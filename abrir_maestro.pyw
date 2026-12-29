@@ -1,56 +1,50 @@
-"""abrir_maestro.pyw — abre o maestro-orchestra com 1 clique, sem janela preta do PowerShell."""
-import os, shutil, socket, subprocess, sys, time, webbrowser
+"""abrir_maestro.pyw — inicia o maestro-orchestra sem janela de terminal e abre no navegador.
+Se já estiver rodando na porta 8765, apenas abre o navegador.
+"""
+import socket, subprocess, sys, time, webbrowser
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent
+HOST = "127.0.0.1"
 PORT = 8765
-URL = f"http://127.0.0.1:{PORT}"
+URL = f"http://{HOST}:{PORT}"
+HERE = Path(__file__).resolve().parent
 
 
-def server_up():
+def is_running():
     try:
-        with socket.create_connection(("127.0.0.1", PORT), timeout=0.4):
+        with socket.create_connection((HOST, PORT), timeout=0.4):
             return True
     except OSError:
         return False
 
 
-def start_server():
-    py_exe = Path(sys.executable)
-    pyw = py_exe.with_name("pythonw.exe")
-    runner = str(pyw if pyw.exists() else py_exe)
-    flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+def main():
+    if is_running():
+        webbrowser.open(URL)
+        return
+
+    # Usa pythonw.exe (sem console) para rodar pagina.py em segundo plano
+    exe = Path(sys.executable)
+    pythonw = exe.with_name("pythonw.exe")
+    runner = str(pythonw if pythonw.exists() else exe)
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "DETACHED_PROCESS", 0)
     subprocess.Popen(
-        [runner, str(ROOT / "pagina.py"), "--sem-abrir"],
-        cwd=str(ROOT),
+        [runner, str(HERE / "pagina.py"), "--sem-abrir"],
+        cwd=str(HERE),
+        stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
         creationflags=flags,
+        close_fds=True,
     )
-    for _ in range(30):
-        if server_up():
-            return True
+
+    # Aguarda o servidor subir (até ~5s) antes de abrir o navegador
+    for _ in range(25):
+        if is_running():
+            break
         time.sleep(0.2)
-    return False
-
-
-def open_app_window():
-    candidates = [
-        shutil.which("msedge"),
-        r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
-        r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
-        shutil.which("chrome"),
-        r"C:\Program Files\Google\Chrome\Application\chrome.exe",
-        r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
-    ]
-    for browser in candidates:
-        if browser and Path(browser).exists():
-            subprocess.Popen([browser, f"--app={URL}"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            return
     webbrowser.open(URL)
 
 
 if __name__ == "__main__":
-    if not server_up():
-        start_server()
-    open_app_window()
+    main()

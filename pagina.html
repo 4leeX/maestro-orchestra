@@ -2355,15 +2355,31 @@ $('hist-models-btn').onclick=()=>{
   $('hist-models-wrap').hidden=!histModelsOpen;
   $('hist-models-btn').textContent=histModelsOpen?'▴ Modelos':'▾ Modelos';
 };
-function syncHistProjSelect(){
+let histProjInit=false;
+function syncHistProjSelect(preferPasta=null){
   const pastas=Object.keys(cfg?.projetos||{});
   const selEl=$('hist-proj');
   const prev=selEl.value;
-  opcoes(selEl,pastas.map(p=>[p,p.split(/[\\/]/).filter(Boolean).pop()||p]),pastas.includes(prev)?prev:(pastas[0]||''));
+  let saved=null;
+  try{saved=localStorage.getItem('maestro.histProj')}catch(_){}
+  const target=(preferPasta&&pastas.includes(preferPasta))?preferPasta
+    :(pastas.includes(prev)?prev
+    :((saved&&pastas.includes(saved))?saved:(pastas[0]||'')));
+  opcoes(selEl,pastas.map(p=>[p,p.split(/[\\/]/).filter(Boolean).pop()||p]),target);
 }
 async function carregarHistorico(opts={}){
   const silent=Boolean(opts&&opts.silent);
-  syncHistProjSelect();
+  if(!histProjInit){
+    histProjInit=true;
+    let prefer=null;
+    try{
+      const r=await api('/historico/ativos',{});
+      if(r?.ultimoProjeto)prefer=r.ultimoProjeto;
+    }catch(_){}
+    syncHistProjSelect(prefer);
+  }else{
+    syncHistProjSelect();
+  }
   const pasta=$('hist-proj').value;
   if(!pasta){
     histData=null;
@@ -2719,7 +2735,10 @@ function renderHistIns(){
       el('span',{className:'kicker',textContent:'Resposta'}),
       el('p',{className:'ins-desc',textContent:st.res||'—'})));
 }
-$('hist-proj').onchange=()=>{histSess=null;histStep=null;carregarHistorico()};
+$('hist-proj').onchange=()=>{
+  try{localStorage.setItem('maestro.histProj',$('hist-proj').value||'')}catch(_){}
+  histSess=null;histStep=null;carregarHistorico();
+};
 $('hist-refresh').onclick=carregarHistorico;
 $('hist-search').oninput=renderHistorico;
 $('hist-clean').onclick=async()=>{
